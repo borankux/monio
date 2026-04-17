@@ -10,10 +10,6 @@ interface Transaction {
   payee: string | null;
   date: string;
   source: string;
-  transferPairId: number | null;
-  notes: string | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
 function formatMoney(amount: number): string {
@@ -25,11 +21,16 @@ function formatMoney(amount: number): string {
   return amount >= 0 ? `+¥${formatted}` : `-¥${formatted}`;
 }
 
-function formatDate(dateStr: string): string {
-  return dateStr;
-}
+const PAGE_SIZE = 50;
 
-export default async function TransactionsPage() {
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const params = await searchParams;
+  const page = Number(params.page ?? "1");
+
   let transactions: Transaction[] = [];
   let error: string | null = null;
 
@@ -45,39 +46,30 @@ export default async function TransactionsPage() {
     error = e instanceof Error ? e.message : "Failed to load transactions";
   }
 
-  const displayed = transactions.slice(0, 50);
+  const totalPages = Math.ceil(transactions.length / PAGE_SIZE);
+  const displayed = transactions.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-white">交易记录</h1>
-        <Link
-          href="/"
-          className="text-sm text-zinc-400 hover:text-white transition-colors"
-        >
-          &larr; 返回首页
-        </Link>
+        <span className="text-sm text-zinc-500">
+          共 {transactions.length} 条
+        </span>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-800 bg-red-950 p-6 text-center">
-          <p className="text-red-400 text-lg mb-2">加载失败</p>
-          <p className="text-zinc-500 text-sm">{error}</p>
-        </div>
-      )}
-
-      {!error && displayed.length === 0 && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-8 text-center">
-          <p className="text-zinc-500">暂无交易记录</p>
+        <div className="glass-card p-6 text-center border-red-500/20">
+          <p className="text-red-400">{error}</p>
         </div>
       )}
 
       {!error && displayed.length > 0 && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 overflow-hidden">
+        <div className="glass-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-zinc-800 text-left">
+                <tr className="border-b border-white/5 text-left">
                   <th className="px-4 py-3 text-zinc-400 font-medium">日期</th>
                   <th className="px-4 py-3 text-zinc-400 font-medium">描述</th>
                   <th className="px-4 py-3 text-zinc-400 font-medium">收款方</th>
@@ -88,10 +80,10 @@ export default async function TransactionsPage() {
                 {displayed.map((tx) => (
                   <tr
                     key={tx.id}
-                    className="border-b border-zinc-800 last:border-0 hover:bg-zinc-800/50 transition-colors"
+                    className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors"
                   >
                     <td className="px-4 py-3 text-zinc-300 font-mono text-xs whitespace-nowrap">
-                      {formatDate(tx.date)}
+                      {tx.date}
                     </td>
                     <td className="px-4 py-3 text-zinc-200 max-w-[200px] truncate">
                       {tx.description || "-"}
@@ -101,7 +93,7 @@ export default async function TransactionsPage() {
                     </td>
                     <td
                       className={`px-4 py-3 text-right font-mono whitespace-nowrap ${
-                        tx.amount >= 0 ? "text-green-400" : "text-red-400"
+                        tx.amount >= 0 ? "text-emerald-400" : "text-red-400"
                       }`}
                     >
                       {formatMoney(tx.amount)}
@@ -111,11 +103,21 @@ export default async function TransactionsPage() {
               </tbody>
             </table>
           </div>
-          {transactions.length > 50 && (
-            <div className="px-4 py-3 border-t border-zinc-800 text-center">
-              <p className="text-xs text-zinc-500">
-                显示最近 50 条，共 {transactions.length} 条记录
-              </p>
+          {totalPages > 1 && (
+            <div className="px-4 py-3 border-t border-white/5 flex items-center justify-center gap-2">
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <Link
+                  key={p}
+                  href={`/transactions?page=${p}`}
+                  className={`px-3 py-1 text-sm rounded-lg transition-colors ${
+                    p === page
+                      ? "bg-white/10 text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {p}
+                </Link>
+              ))}
             </div>
           )}
         </div>
