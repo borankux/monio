@@ -1,0 +1,61 @@
+<h2>Architecture: Frank Finance</h2>
+<p class="subtitle">API engine at the core, thin web shell on top, AI everywhere</p>
+
+<div class="mockup">
+  <div class="mockup-header">System Architecture</div>
+  <div class="mockup-body" style="padding: 24px; font-family: monospace; font-size: 13px; line-height: 1.8; background: #0a0a0a; color: #e0e0e0;">
+<pre style="margin:0; color: #e0e0e0;">
+┌─────────────────────────────────────────────────────────┐
+│                    INTERFACES                            │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌─────────┐ │
+│  │  Web UI  │  │   CLI    │  │  Claude  │  │ Cursor  │ │
+│  │ (Next.js)│  │  (fin)   │  │  Code    │  │ / Codex │ │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬────┘ │
+│       │              │              │              │      │
+└───────┼──────────────┼──────────────┼──────────────┼──────┘
+        │              │              │              │
+        ▼              ▼              ▼              ▼
+┌─────────────────────────────────────────────────────────┐
+│                    REST API                              │
+│  /api/accounts  /api/transactions  /api/forecast         │
+│  /api/debts     /api/goals         /api/insights         │
+│  /api/recurring /api/transfers     /api/net-worth        │
+└───────────────────────────┬─────────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        ▼                   ▼                   ▼
+┌──────────────┐  ┌──────────────┐  ┌──────────────┐
+│   Finance    │  │   AI Brain   │  │   Import     │
+│   Engine     │  │  (Claude)    │  │   Pipeline   │
+│              │  │              │  │              │
+│ • Accounts   │  │ • Categorize │  │ • CSV parse  │
+│ • Txns       │  │ • Insights   │  │ • Dedup      │
+│ • Debts      │  │ • "Buy it?"  │  │ • Transform  │
+│ • Forecast   │  │ • Forecast   │  │ • Validate   │
+│ • Budget     │  │ • Advise     │  │              │
+│ • Net worth  │  │              │  │              │
+└──────┬───────┘  └──────────────┘  └──────────────┘
+       │
+       ▼
+┌──────────────┐
+│   SQLite     │
+│   (local)    │
+│              │
+│ Single file  │
+│ ~5 tables    │
+│ < 50MB       │
+└──────────────┘
+</pre>
+  </div>
+</div>
+
+<div style="margin-top: 24px;">
+  <h3>Key Design Decisions</h3>
+  <ul>
+    <li><strong>SQLite</strong> — single file, zero config, ships with Node.js. Your entire financial life in one file.</li>
+    <li><strong>Single-entry bookkeeping</strong> — simpler, sufficient for personal finance. Amount sign = direction.</li>
+    <li><strong>AI via Claude API</strong> — categorization, "should I buy this?", insights, forecasting. Falls back to rules when offline.</li>
+    <li><strong>REST API</strong> — every operation goes through the API. Web, CLI, AI agents all equal citizens.</li>
+    <li><strong>CSV import pipeline</strong> — parse bank/card exports, auto-deduplicate, AI-categorize.</li>
+  </ul>
+</div>

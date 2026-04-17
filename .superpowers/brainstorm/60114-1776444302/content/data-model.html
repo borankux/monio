@@ -1,0 +1,106 @@
+<h2>Data Model: 6 Core Tables</h2>
+<p class="subtitle">Minimal but complete — covers every feature you described</p>
+
+<div class="mockup">
+  <div class="mockup-header">Entity Relationship</div>
+  <div class="mockup-body" style="padding: 24px; background: #0a0a0a; font-family: monospace; font-size: 13px; line-height: 1.7; color: #e0e0e0;">
+<pre style="margin:0; color: #e0e0e0;">
+┌─────────────────┐       ┌──────────────────────┐
+│    accounts      │       │    transactions       │
+│─────────────────│       │──────────────────────│
+│ id              │◄──┐   │ id                    │
+│ name            │   │   │ account_id  ──────────┤ (FK → accounts)
+│ type            │   │   │ category_id ──────────┤ (FK → categories)
+│ currency        │   │   │ amount (signed)       │
+│ balance (cache) │   │   │ type: income|expense  │
+│ credit_limit    │   │   │      |transfer         │
+│ is_active       │   │   │ description           │
+│ icon / color    │   │   │ payee                 │
+└─────────────────┘   │   │ date                  │
+                      │   │ ai_category_confidence│
+                      │   │ transfer_pair_id      │──┐
+                      │   │ notes                 │  │ (links two txns
+                      │   └──────────────────────┘  │  for transfers)
+                      │                               │
+┌─────────────────┐   │   ┌──────────────────────┐  │
+│   categories    │   │   │    recurring          │  │
+│─────────────────│   │   │──────────────────────│  │
+│ id              │◄──┤   │ id                    │  │
+│ name            │   │   │ description           │  │
+│ type            │   │   │ amount                │  │
+│ icon / color    │   │   │ account_id ───────────┤──┤
+│ budget_monthly  │   │   │ frequency: monthly|   │  │
+│ sort_order      │   │   │   weekly|yearly       │  │
+└─────────────────┘   │   │ next_date             │  │
+                      │   │ type: salary|rent|     │  │
+┌─────────────────┐   │   │   subscription|bill   │  │
+│     debts       │   │   │ is_active             │  │
+│─────────────────│   │   └──────────────────────┘  │
+│ id              │   │                               │
+│ name            │   │   ┌──────────────────────┐  │
+│ type: loan|card │   │   │      goals           │  │
+│   |debt         │   │   │──────────────────────│  │
+│ total_amount    │   │   │ id                    │  │
+│ remaining       │   │   │ name ("PS5")          │  │
+│ interest_rate   │   │   │ target_amount         │  │
+│ monthly_payment │   │   │ saved_amount          │  │
+│ monthly_due_day │   │   │ target_date           │  │
+│ start_date      │   │   │ priority              │  │
+│ freedom_date    │   │   │ status: want|saving|  │  │
+│   (computed)    │   │   │   bought|cancelled    │  │
+│ account_id ─────┤───┘   │ ai_verdict            │  │
+│ is_active       │       │ ai_reasoning          │  │
+└─────────────────┘       └──────────────────────┘
+</pre>
+  </div>
+</div>
+
+<div style="margin-top: 24px;">
+  <h3>How Your Features Map</h3>
+  <table style="width:100%; border-collapse: collapse; font-size: 14px;">
+    <thead>
+      <tr style="border-bottom: 2px solid #333;">
+        <th style="text-align:left; padding: 8px;">Feature</th>
+        <th style="text-align:left; padding: 8px;">Tables Involved</th>
+        <th style="text-align:left; padding: 8px;">How</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">"Days until payday, max daily spend"</td>
+        <td style="padding: 8px;"><code>recurring</code> + <code>accounts</code></td>
+        <td style="padding: 8px;">Find next salary date, subtract fixed expenses, divide remaining by days</td>
+      </tr>
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">"Freedom day for debts"</td>
+        <td style="padding: 8px;"><code>debts</code></td>
+        <td style="padding: 8px;">Amortization calc: remaining ÷ monthly_payment + interest</td>
+      </tr>
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">"Credit card as last-resort asset"</td>
+        <td style="padding: 8px;"><code>accounts</code> (type=credit_card)</td>
+        <td style="padding: 8px;">credit_limit - balance = available credit = "virtual wealth"</td>
+      </tr>
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">"Should I buy this?"</td>
+        <td style="padding: 8px;"><code>goals</code> + AI</td>
+        <td style="padding: 8px;">AI sees your income, debts, spending habits → verdict + reasoning</td>
+      </tr>
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">Subscriptions as monthly debt</td>
+        <td style="padding: 8px;"><code>recurring</code> (type=subscription)</td>
+        <td style="padding: 8px;">Counted in monthly fixed expenses for forecasting</td>
+      </tr>
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">Transfer between accounts</td>
+        <td style="padding: 8px;"><code>transactions</code></td>
+        <td style="padding: 8px;">Two linked transactions via transfer_pair_id</td>
+      </tr>
+      <tr>
+        <td style="padding: 8px;">"Where is my money going?"</td>
+        <td style="padding: 8px;"><code>transactions</code> + <code>categories</code></td>
+        <td style="padding: 8px;">AI auto-categorizes, then GROUP BY category for stats</td>
+      </tr>
+    </tbody>
+  </table>
+</div>

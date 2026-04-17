@@ -1,0 +1,70 @@
+<h2>CLI + Import Pipeline</h2>
+<p class="subtitle">How you'll actually interact with this thing day-to-day</p>
+
+<h3>The <code style="background:#333;padding:2px 8px;border-radius:4px;">fin</code> CLI</h3>
+<div style="background: #0a0a0a; border-radius: 8px; padding: 20px; margin-bottom: 24px; font-family: monospace; font-size: 13px; line-height: 2; color: #a0a0a0;">
+  <div style="color:#6ee7b7;"># Quick logging</div>
+  <div><span style="color:#f9a8d4;">$</span> fin log "午餐 盒马 45"</div>
+  <div style="color:#666; padding-left: 20px;">→ auto-categorized: food/groceries | account: alipay</div>
+  <div>&nbsp;</div>
+  <div style="color:#6ee7b7;"># Check your status</div>
+  <div><span style="color:#f9a8d4;">$</span> fin status</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">💰 Total: ¥12,450</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">📅 Days to payday: 12 | Max daily spend: ¥285</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">🏦 Debts: ¥45,000 remaining | Freedom: 2027-03</div>
+  <div>&nbsp;</div>
+  <div style="color:#6ee7b7;"># Import bank CSV</div>
+  <div><span style="color:#f9a8d4;">$</span> fin import statement.csv</div>
+  <div style="color:#666; padding-left: 20px;">→ 47 transactions imported, 3 duplicates skipped, 42 auto-categorized</div>
+  <div>&nbsp;</div>
+  <div style="color:#6ee7b7;"># Transfer between accounts</div>
+  <div><span style="color:#f9a8d4;">$</span> fin transfer 500 --from bank --to alipay</div>
+  <div>&nbsp;</div>
+  <div style="color:#6ee7b7;"># Ask AI about your money</div>
+  <div><span style="color:#f9a8d4;">$</span> fin ask "can I afford a PS5 this month?"</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">Based on your current spending rate, you'll have ¥3,200</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">left by month end. A PS5 (¥3,499) would put you ¥299 short.</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">Suggestion: Wait 2 weeks until payday (Apr 25).</div>
+  <div>&nbsp;</div>
+  <div style="color:#6ee7b7;"># Evaluate a goal</div>
+  <div><span style="color:#f9a8d4;">$</span> fin goal add "PS5" 3499</div>
+  <div><span style="color:#f9a8d4;">$</span> fin goal evaluate ps5</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">Verdict: WAIT (confidence: 85%)</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">You have ¥12,450 but ¥8,000 is committed to rent + debt</div>
+  <div style="color:#e0e0e0; padding-left: 20px;">payment this month. Free cash: ¥4,450. PS5 = 78% of free cash.</div>
+</div>
+
+<h3>CSV Import Pipeline</h3>
+<div style="background: #1a1a1a; border-radius: 8px; padding: 20px;">
+  <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <div style="background:#2a2a2a; padding: 10px 16px; border-radius: 6px; text-align:center;">
+      <div style="color:#6ee7b7; font-size:12px;">STEP 1</div>
+      <div style="color:#e0e0e0; font-size:14px;">Drop CSV</div>
+    </div>
+    <div style="color:#555;">→</div>
+    <div style="background:#2a2a2a; padding: 10px 16px; border-radius: 6px; text-align:center;">
+      <div style="color:#6ee7b7; font-size:12px;">STEP 2</div>
+      <div style="color:#e0e0e0; font-size:14px;">Parse & Map</div>
+    </div>
+    <div style="color:#555;">→</div>
+    <div style="background:#2a2a2a; padding: 10px 16px; border-radius: 6px; text-align:center;">
+      <div style="color:#6ee7b7; font-size:12px;">STEP 3</div>
+      <div style="color:#e0e0e0; font-size:14px;">Deduplicate</div>
+    </div>
+    <div style="color:#555;">→</div>
+    <div style="background:#2a2a2a; padding: 10px 16px; border-radius: 6px; text-align:center;">
+      <div style="color:#fbbf24; font-size:12px;">STEP 4</div>
+      <div style="color:#e0e0e0; font-size:14px;">AI Categorize</div>
+    </div>
+    <div style="color:#555;">→</div>
+    <div style="background:#2a2a2a; padding: 10px 16px; border-radius: 6px; text-align:center;">
+      <div style="color:#6ee7b7; font-size:12px;">STEP 5</div>
+      <div style="color:#e0e0e0; font-size:14px;">Store</div>
+    </div>
+  </div>
+  <div style="margin-top: 16px; font-size: 13px; color: #a0a0a0;">
+    <p><strong>Dedup logic:</strong> Match on (date + amount + payee). If a transaction with same date, same amount, and similar payee exists → skip. Handles re-importing the same statement gracefully.</p>
+    <p><strong>Column mapping:</strong> First import asks you to map CSV columns → our fields. Saved as a "profile" for that bank/card. Next time, auto-detected.</p>
+    <p><strong>Supported formats:</strong> Alipay CSV, WeChat Pay CSV, bank statements (ICBC, CMB, etc.)</p>
+  </div>
+</div>

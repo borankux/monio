@@ -1,0 +1,67 @@
+<h2>Three Ways to Build This</h2>
+<p class="subtitle">Each trades off speed vs. power vs. AI depth</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>AI Chat-First (Recommended)</h3>
+      <p><strong>Core idea:</strong> The dashboard IS a chat. You talk to your money. "How much can I spend until payday?" "Should I buy a PS5?" Charts and tables appear inline as AI responses. Traditional dashboard views exist too, but the chat is the primary interface.</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>Pros</h4><ul>
+          <li>Natural — you already described features as questions you'd ask</li>
+          <li>AI is not a feature bolted on, it IS the product</li>
+          <li>Every feature you described maps to a question the AI can answer</li>
+          <li>Can start simple and get smarter over time</li>
+        </ul></div>
+        <div class="cons"><h4>Cons</h4><ul>
+          <li>LLM API costs per query</li>
+          <li>Harder to get "at a glance" overview</li>
+          <li>Needs both chat UI and API backend</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Dashboard-First + AI Sidebar</h3>
+      <p><strong>Core idea:</strong> Classic finance dashboard (like Monarch/YNAB) with charts, tables, account cards. AI lives in a sidebar panel — you ask questions, it pulls data and answers. Think "Notion AI" pattern applied to finance.</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>Pros</h4><ul>
+          <li>Best "at a glance" experience</li>
+          <li>AI is optional — works fine without it</li>
+          <li>Familiar pattern users already understand</li>
+          <li>Easier to build incrementally</li>
+        </ul></div>
+        <div class="cons"><h4>Cons</h4><ul>
+          <li>AI feels like an add-on, not the core</li>
+          <li>More UI work upfront</li>
+          <li>"Should I buy X?" feels awkward in a sidebar</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>API Engine + Thin Web Shell</h3>
+      <p><strong>Core idea:</strong> Build the financial engine as a pure API (accounts, transactions, forecasting, debt math). The web UI is thin — mostly forms and read-only views. The real power comes through CLI and AI agent access. You'd use it from Claude Code / Cursor as much as from the browser.</p>
+      <div class="pros-cons">
+        <div class="pros"><h4>Pros</h4><ul>
+          <li>Maximum flexibility — use from anywhere</li>
+          <li>Engine is testable and independent of UI</li>
+          <li>Perfect for Frank's "CLI-anything" workflow</li>
+          <li>AI integration is natural (API calls)</li>
+        </ul></div>
+        <div class="cons"><h4>Cons</h4><ul>
+          <li>No "sit down and see your money" experience</li>
+          <li>Charts and visualizations are harder without a rich UI</li>
+          <li>Less satisfying to demo or share</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+</div>
