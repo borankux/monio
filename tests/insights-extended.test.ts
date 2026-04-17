@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getHealthScore, getDebtRoadmap } from "../src/lib/insights";
+import { getHealthScore, getDebtRoadmap, getPaymentCalendar } from "../src/lib/insights";
 
 describe("getHealthScore", () => {
   it("returns a score between 0 and 100", () => {
@@ -37,6 +37,19 @@ describe("getDebtRoadmap", () => {
       expect(result.debts[i - 1].remaining).toBeLessThanOrEqual(
         result.debts[i].remaining
       );
+    }
+  });
+});
+
+describe("getPaymentCalendar", () => {
+  it("returns calendar items for a given month", () => {
+    const result = getPaymentCalendar("2026-04");
+    expect(Array.isArray(result)).toBe(true);
+    // Each item should have date and items
+    for (const entry of result) {
+      expect(entry).toHaveProperty("date");
+      expect(entry).toHaveProperty("items");
+      expect(entry.date.startsWith("2026-04")).toBe(true);
     }
   });
 });

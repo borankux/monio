@@ -551,6 +551,91 @@ export function getDebtRoadmap(
   };
 }
 
+// ── Payment Calendar ────────────────────────────────────────────────────────
+
+export interface CalendarPaymentItem {
+  name: string;
+  amount: number;
+  type: "recurring" | "debt";
+}
+
+export interface CalendarDay {
+  date: string;
+  items: CalendarPaymentItem[];
+}
+
+export function getPaymentCalendar(
+  month: string, // YYYY-MM format
+  db: Db = defaultDb
+): CalendarDay[] {
+  const [year, mon] = month.split("-").map(Number);
+  const daysInMonth = new Date(year, mon, 0).getDate();
+
+  // Get all recurring events
+  const activeRecurring = db
+    .select()
+    .from(recurring)
+    .where(eq(recurring.isActive, true))
+    .all();
+
+  // Get all active debts with due days
+  const activeDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  const calendar: Map<string, CalendarPaymentItem[]> = new Map();
+
+  // Initialize all days
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = `${month}-${String(d).padStart(2, "0")}`;
+    calendar.set(date, []);
+  }
+
+  // Add recurring events
+  for (const evt of activeRecurring) {
+    if (evt.frequency === "monthly" && evt.monthlyDueDay !== null) {
+      const dueDay = Math.min(evt.monthlyDueDay, daysInMonth);
+      const date = `${month}-${String(dueDay).padStart(2, "0")}`;
+      const items = calendar.get(date);
+      if (items) {
+        items.push({
+          name: evt.description,
+          amount: Math.abs(evt.amount),
+          type: "recurring",
+        });
+      }
+    }
+  }
+
+  // Add debt payments
+  for (const debt of activeDebts) {
+    if (debt.monthlyDueDay !== null && debt.monthlyPayment > 0) {
+      const dueDay = Math.min(debt.monthlyDueDay, daysInMonth);
+      const date = `${month}-${String(dueDay).padStart(2, "0")}`;
+      const items = calendar.get(date);
+      if (items) {
+        items.push({
+          name: debt.name,
+          amount: debt.monthlyPayment,
+          type: "debt",
+        });
+      }
+    }
+  }
+
+  // Return only days with items
+  const result: CalendarDay[] = [];
+  for (const [date, items] of calendar) {
+    if (items.length > 0) {
+      result.push({ date, items });
+    }
+  }
+
+  return result;
+}
+
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
