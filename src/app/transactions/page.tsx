@@ -50,8 +50,8 @@ export default async function TransactionsPage({
   const displayed = transactions.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col" style={{ height: "calc(100vh - 7.5rem)" }}>
+      <div className="flex items-center justify-between mb-4 flex-shrink-0">
         <h1 className="text-2xl font-bold text-white">交易记录</h1>
         <span className="text-sm text-zinc-500">
           共 {transactions.length} 条
@@ -65,10 +65,10 @@ export default async function TransactionsPage({
       )}
 
       {!error && displayed.length > 0 && (
-        <div className="glass-card overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="glass-card overflow-hidden flex-1 flex flex-col min-h-0">
+          <div className="overflow-auto flex-1">
             <table className="w-full text-sm">
-              <thead>
+              <thead className="sticky top-0 z-10" style={{ background: "rgba(255,255,255,0.05)", backdropFilter: "blur(20px)" }}>
                 <tr className="border-b border-white/5 text-left">
                   <th className="px-4 py-3 text-zinc-400 font-medium">日期</th>
                   <th className="px-4 py-3 text-zinc-400 font-medium">描述</th>
@@ -104,7 +104,7 @@ export default async function TransactionsPage({
             </table>
           </div>
           {totalPages > 1 && (
-            <div className="px-4 py-3 border-t border-white/5 flex items-center justify-center gap-2">
+            <div className="px-4 py-3 border-t border-white/5 flex items-center justify-center gap-2 flex-shrink-0">
               {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
                 <Link
                   key={p}
