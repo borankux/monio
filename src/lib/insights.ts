@@ -466,6 +466,91 @@ export function getHealthScore(db: Db = defaultDb): HealthScoreResult {
   };
 }
 
+// ── Debt Roadmap ────────────────────────────────────────────────────────────
+
+export interface DebtRoadmapEntry {
+  id: number;
+  name: string;
+  type: string;
+  totalAmount: number;
+  remaining: number;
+  interestRate: number | null;
+  monthlyPayment: number;
+  monthsLeft: number;
+  payoffDate: string;
+  progress: number; // 0-1, how much paid off
+}
+
+export interface DebtRoadmapResult {
+  debts: DebtRoadmapEntry[];
+  totalRemaining: number;
+  totalOriginal: number;
+  totalRepaid: number;
+  totalMonthlyPayments: number;
+  freedomDate: string;
+}
+
+export function getDebtRoadmap(
+  strategy: "snowball" | "avalanche" = "avalanche",
+  db: Db = defaultDb
+): DebtRoadmapResult {
+  const today = new Date();
+
+  const allDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  const debtEntries: DebtRoadmapEntry[] = allDebts.map((d) => {
+    const monthsLeft = calcMonthsLeft(d.remaining, d.monthlyPayment, d.interestRate);
+    const payoffDate = addMonths(today, monthsLeft);
+    const progress = d.totalAmount > 0 ? 1 - d.remaining / d.totalAmount : 0;
+
+    return {
+      id: d.id,
+      name: d.name,
+      type: d.type,
+      totalAmount: d.totalAmount,
+      remaining: d.remaining,
+      interestRate: d.interestRate,
+      monthlyPayment: d.monthlyPayment,
+      monthsLeft,
+      payoffDate: payoffDate.toISOString().slice(0, 10),
+      progress,
+    };
+  });
+
+  // Sort by strategy
+  if (strategy === "avalanche") {
+    debtEntries.sort((a, b) => (b.interestRate ?? 0) - (a.interestRate ?? 0));
+  } else {
+    debtEntries.sort((a, b) => a.remaining - b.remaining);
+  }
+
+  const totalRemaining = debtEntries.reduce((s, d) => s + d.remaining, 0);
+  const totalOriginal = debtEntries.reduce((s, d) => s + d.totalAmount, 0);
+  const totalRepaid = totalOriginal - totalRemaining;
+  const totalMonthlyPayments = debtEntries.reduce((s, d) => s + d.monthlyPayment, 0);
+
+  const freedomDate =
+    debtEntries.length > 0
+      ? debtEntries.reduce(
+          (max, d) => (d.payoffDate > max ? d.payoffDate : max),
+          debtEntries[0].payoffDate
+        )
+      : today.toISOString().slice(0, 10);
+
+  return {
+    debts: debtEntries,
+    totalRemaining,
+    totalOriginal,
+    totalRepaid,
+    totalMonthlyPayments,
+    freedomDate,
+  };
+}
+
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
