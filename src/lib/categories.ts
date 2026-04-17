@@ -1,10 +1,11 @@
 import { eq, asc } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
 import { categories } from "@/db/schema";
-import type { SQLiteInsertValue } from "drizzle-orm/sqlite-core";
+import type { SQLiteInsertValue, SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 
 type Db = typeof defaultDb;
 type NewCategory = SQLiteInsertValue<typeof categories>;
+type CategoryUpdate = Partial<SQLiteUpdateSetSource<typeof categories>>;
 
 export type Category = typeof categories.$inferSelect;
 
@@ -42,7 +43,7 @@ export function getCategory(id: number, db: Db = defaultDb) {
 
 export function updateCategory(
   id: number,
-  data: Partial<Omit<NewCategory, "id">>,
+  data: CategoryUpdate,
   db: Db = defaultDb
 ) {
   return db

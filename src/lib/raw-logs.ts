@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
 import { rawLogs } from "@/db/schema";
-import type { SQLiteInsertValue } from "drizzle-orm/sqlite-core";
+import type { SQLiteInsertValue, SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 
 type Db = typeof defaultDb;
 type NewRawLog = SQLiteInsertValue<typeof rawLogs>;
+type RawLogUpdate = Partial<SQLiteUpdateSetSource<typeof rawLogs>>;
 
 export interface RawLogFilters {
   processed?: boolean;
@@ -30,7 +31,7 @@ export function getRawLog(id: number, db: Db = defaultDb) {
 
 export function updateRawLog(
   id: number,
-  data: Partial<Omit<NewRawLog, "id">>,
+  data: RawLogUpdate,
   db: Db = defaultDb
 ) {
   return db.update(rawLogs).set(data).where(eq(rawLogs.id, id)).returning().get();

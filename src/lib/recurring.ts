@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
 import { recurring } from "@/db/schema";
-import type { SQLiteInsertValue } from "drizzle-orm/sqlite-core";
+import type { SQLiteInsertValue, SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 
 type Db = typeof defaultDb;
 type NewRecurring = SQLiteInsertValue<typeof recurring>;
+type RecurringUpdate = Partial<SQLiteUpdateSetSource<typeof recurring>>;
 
 export function createRecurring(data: NewRecurring, db: Db = defaultDb) {
   return db.insert(recurring).values(data).returning().get();
@@ -20,7 +21,7 @@ export function getRecurring(id: number, db: Db = defaultDb) {
 
 export function updateRecurring(
   id: number,
-  data: Partial<Omit<NewRecurring, "id">>,
+  data: RecurringUpdate,
   db: Db = defaultDb
 ) {
   return db.update(recurring).set(data).where(eq(recurring.id, id)).returning().get();

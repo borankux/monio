@@ -1,10 +1,11 @@
 import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
 import { transactions } from "@/db/schema";
-import type { SQLiteInsertValue } from "drizzle-orm/sqlite-core";
+import type { SQLiteInsertValue, SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 
 type Db = typeof defaultDb;
 type NewTransaction = SQLiteInsertValue<typeof transactions>;
+type TransactionUpdate = Partial<SQLiteUpdateSetSource<typeof transactions>>;
 
 export type Transaction = typeof transactions.$inferSelect;
 
@@ -60,7 +61,7 @@ export function getTransaction(id: number, db: Db = defaultDb) {
 
 export function updateTransaction(
   id: number,
-  data: Partial<Omit<NewTransaction, "id">>,
+  data: TransactionUpdate,
   db: Db = defaultDb
 ) {
   return db
