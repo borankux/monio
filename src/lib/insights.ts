@@ -1,0 +1,388 @@
+import { eq, and, gte, lte, sql } from "drizzle-orm";
+import { db as defaultDb } from "@/db";
+import { accounts, transactions, categories, recurring, debts } from "@/db/schema";
+
+type Db = typeof defaultDb;
+
+// ── Net Worth ──────────────────────────────────────────────────────────────
+
+export interface NetWorthResult {
+  netWorth: number;
+  virtualWealth: number;
+  accounts: { id: number; name: string; type: string; balance: number }[];
+  debts: { id: number; name: string; remaining: number }[];
+}
+
+export function getNetWorth(db: Db = defaultDb): NetWorthResult {
+  const allAccounts = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.isActive, true))
+    .all();
+
+  const allDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  const accountBalances = allAccounts.reduce((sum, a) => sum + a.balance, 0);
+  const debtRemaining = allDebts.reduce((sum, d) => sum + d.remaining, 0);
+  const netWorth = accountBalances - debtRemaining;
+
+  // Available credit on credit cards where balance >= 0
+  let availableCredit = 0;
+  for (const a of allAccounts) {
+    if (a.type === "credit_card" && a.creditLimit !== null && a.balance >= 0) {
+      availableCredit += a.creditLimit - a.balance;
+    }
+  }
+
+  const virtualWealth = netWorth + availableCredit;
+
+  return {
+    netWorth,
+    virtualWealth,
+    accounts: allAccounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      type: a.type,
+      balance: a.balance,
+    })),
+    debts: allDebts.map((d) => ({
+      id: d.id,
+      name: d.name,
+      remaining: d.remaining,
+    })),
+  };
+}
+
+// ── Days To Payday ─────────────────────────────────────────────────────────
+
+export interface DaysToPaydayResult {
+  daysToPayday: number;
+  nextPayDate: string;
+  remainingBalance: number;
+  maxDailySpend: number;
+}
+
+export function getDaysToPayday(db: Db = defaultDb): DaysToPaydayResult {
+  const today = new Date();
+  const todayStr = today.toISOString().slice(0, 10);
+
+  // Find active salary recurring events
+  const salaryEvents = db
+    .select()
+    .from(recurring)
+    .where(and(eq(recurring.isActive, true), eq(recurring.type, "salary")))
+    .all();
+
+  // Find the next salary date from all salary events
+  let nextPayDate: Date | null = null;
+
+  for (const evt of salaryEvents) {
+    let candidate: Date | null = null;
+
+    if (evt.frequency === "monthly" && evt.monthlyDueDay !== null) {
+      candidate = getNextDayOfMonth(today, evt.monthlyDueDay);
+    } else {
+      // Use nextDate field directly
+      const nd = new Date(evt.nextDate + "T00:00:00");
+      if (nd >= today) {
+        candidate = nd;
+      }
+    }
+
+    if (candidate && (nextPayDate === null || candidate < nextPayDate)) {
+      nextPayDate = candidate;
+    }
+  }
+
+  // Default to 30 days from now if no salary found
+  if (!nextPayDate) {
+    nextPayDate = new Date(today);
+    nextPayDate.setDate(nextPayDate.getDate() + 30);
+  }
+
+  const diffMs = nextPayDate.getTime() - today.getTime();
+  const daysToPayday = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  const nextPayDateStr = nextPayDate.toISOString().slice(0, 10);
+
+  // Sum account balances (positive only, as available cash)
+  const allAccounts = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.isActive, true))
+    .all();
+
+  const accountBalance = allAccounts.reduce((sum, a) => {
+    // For credit cards, balance is what you owe (positive), so subtract it
+    if (a.type === "credit_card") return sum - a.balance;
+    return sum + a.balance;
+  }, 0);
+
+  // Sum fixed expenses (rent, subscriptions, bills) due between now and payday
+  const fixedExpenses = db
+    .select()
+    .from(recurring)
+    .where(
+      and(
+        eq(recurring.isActive, true),
+        sql`${recurring.type} IN ('rent', 'subscription', 'bill')`
+      )
+    )
+    .all();
+
+  let fixedExpenseTotal = 0;
+  for (const exp of fixedExpenses) {
+    // Check if this expense falls between today and nextPayDate
+    if (exp.frequency === "monthly" && exp.monthlyDueDay !== null) {
+      const dueDate = getNextDayOfMonth(today, exp.monthlyDueDay);
+      if (dueDate <= nextPayDate!) {
+        fixedExpenseTotal += Math.abs(exp.amount);
+      }
+    } else {
+      // Use nextDate
+      const nd = new Date(exp.nextDate + "T00:00:00");
+      if (nd >= today && nd <= nextPayDate!) {
+        fixedExpenseTotal += Math.abs(exp.amount);
+      }
+    }
+  }
+
+  // Also add debt payments due before payday
+  const allDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  for (const debt of allDebts) {
+    if (debt.monthlyDueDay !== null) {
+      const dueDate = getNextDayOfMonth(today, debt.monthlyDueDay);
+      if (dueDate <= nextPayDate!) {
+        fixedExpenseTotal += debt.monthlyPayment;
+      }
+    }
+  }
+
+  const remainingBalance = accountBalance - fixedExpenseTotal;
+  const maxDailySpend = daysToPayday > 0 ? remainingBalance / daysToPayday : 0;
+
+  return {
+    daysToPayday,
+    nextPayDate: nextPayDateStr,
+    remainingBalance,
+    maxDailySpend,
+  };
+}
+
+// ── Freedom Day ────────────────────────────────────────────────────────────
+
+export interface DebtPayoff {
+  name: string;
+  remaining: number;
+  monthsLeft: number;
+  payoffDate: string;
+}
+
+export interface FreedomDayResult {
+  freedomDate: string;
+  debts: DebtPayoff[];
+}
+
+export function getFreedomDay(db: Db = defaultDb): FreedomDayResult {
+  const today = new Date();
+
+  const allDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  const debtPayoffs: DebtPayoff[] = [];
+
+  for (const debt of allDebts) {
+    const monthsLeft = calcMonthsLeft(debt.remaining, debt.monthlyPayment, debt.interestRate);
+    const payoffDate = addMonths(today, monthsLeft);
+
+    debtPayoffs.push({
+      name: debt.name,
+      remaining: debt.remaining,
+      monthsLeft,
+      payoffDate: payoffDate.toISOString().slice(0, 10),
+    });
+  }
+
+  // Freedom day = the latest payoff date (when ALL debts are gone)
+  let freedomDate = today.toISOString().slice(0, 10);
+  if (debtPayoffs.length > 0) {
+    freedomDate = debtPayoffs.reduce((latest, d) => {
+      return d.payoffDate > latest ? d.payoffDate : latest;
+    }, debtPayoffs[0].payoffDate);
+  }
+
+  return { freedomDate, debts: debtPayoffs };
+}
+
+function calcMonthsLeft(
+  remaining: number,
+  monthlyPayment: number,
+  interestRate: number | null
+): number {
+  if (remaining <= 0) return 0;
+  if (monthlyPayment <= 0) return 999; // sentinel: never pays off
+
+  if (interestRate !== null && interestRate > 0) {
+    // Amortization: monthly rate
+    const monthlyRate = interestRate / 100 / 12;
+    const monthlyInterest = remaining * monthlyRate;
+
+    // If payment doesn't even cover interest, debt grows forever
+    if (monthlyPayment <= monthlyInterest) return 999;
+
+    // Standard amortization formula: n = -ln(1 - r*P/A) / ln(1+r)
+    // where r = monthly rate, P = principal, A = payment
+    const n = -Math.log(1 - (monthlyRate * remaining) / monthlyPayment) / Math.log(1 + monthlyRate);
+    return Math.ceil(n);
+  }
+
+  // No interest: simple division
+  return Math.ceil(remaining / monthlyPayment);
+}
+
+function addMonths(date: Date, months: number): Date {
+  const result = new Date(date);
+  result.setMonth(result.getMonth() + months);
+  return result;
+}
+
+// ── Spending Breakdown ─────────────────────────────────────────────────────
+
+export interface SpendingEntry {
+  categoryId: number | null;
+  categoryName: string;
+  total: number;
+  count: number;
+}
+
+export function getSpendingBreakdown(
+  dateFrom: string,
+  dateTo: string,
+  db: Db = defaultDb
+): SpendingEntry[] {
+  // Join transactions with categories to get category names
+  const rows = db
+    .select({
+      categoryId: transactions.categoryId,
+      categoryName: sql<string>`COALESCE(${categories.name}, 'Uncategorized')`,
+      total: sql<number>`SUM(ABS(${transactions.amount}))`,
+      count: sql<number>`COUNT(*)`,
+    })
+    .from(transactions)
+    .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .where(
+      and(
+        eq(transactions.type, "expense"),
+        gte(transactions.date, dateFrom),
+        lte(transactions.date, dateTo)
+      )
+    )
+    .groupBy(transactions.categoryId, categories.name)
+    .all();
+
+  return rows.map((r) => ({
+    categoryId: r.categoryId,
+    categoryName: r.categoryName,
+    total: r.total,
+    count: r.count,
+  }));
+}
+
+// ── Cashflow Projection ────────────────────────────────────────────────────
+
+export interface CashflowMonth {
+  month: string;
+  income: number;
+  expenses: number;
+  projectedBalance: number;
+}
+
+export function getCashflow(months: number, db: Db = defaultDb): CashflowMonth[] {
+  const result: CashflowMonth[] = [];
+
+  // Current balance
+  const allAccounts = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.isActive, true))
+    .all();
+
+  let runningBalance = allAccounts.reduce((sum, a) => sum + a.balance, 0);
+
+  // Get active recurring events
+  const activeRecurring = db
+    .select()
+    .from(recurring)
+    .where(eq(recurring.isActive, true))
+    .all();
+
+  const now = new Date();
+
+  for (let i = 0; i < months; i++) {
+    const monthDate = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    const monthLabel = monthDate.toISOString().slice(0, 7); // YYYY-MM
+
+    let income = 0;
+    let expenses = 0;
+
+    for (const evt of activeRecurring) {
+      const amount = Math.abs(evt.amount);
+
+      if (evt.amount > 0) {
+        // Positive amount = income
+        income += amount;
+      } else {
+        // Negative amount = expense
+        expenses += amount;
+      }
+    }
+
+    runningBalance += income - expenses;
+
+    result.push({
+      month: monthLabel,
+      income,
+      expenses,
+      projectedBalance: runningBalance,
+    });
+  }
+
+  return result;
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * Given today and a day-of-month, find the next occurrence of that day.
+ * If today IS that day, returns today (salary arrives today).
+ */
+function getNextDayOfMonth(today: Date, dueDay: number): Date {
+  const year = today.getFullYear();
+  const month = today.getMonth();
+
+  // Try this month first
+  let candidate = new Date(year, month, dueDay);
+  candidate.setHours(0, 0, 0, 0);
+
+  const todayStart = new Date(today);
+  todayStart.setHours(0, 0, 0, 0);
+
+  if (candidate < todayStart) {
+    // Already passed this month, try next month
+    candidate = new Date(year, month + 1, dueDay);
+    candidate.setHours(0, 0, 0, 0);
+  }
+
+  return candidate;
+}
