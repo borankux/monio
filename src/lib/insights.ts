@@ -361,6 +361,111 @@ export function getCashflow(months: number, db: Db = defaultDb): CashflowMonth[]
   return result;
 }
 
+// ── Health Score ────────────────────────────────────────────────────────────
+
+export interface HealthScoreResult {
+  score: number;
+  status: "danger" | "warning" | "ok" | "great";
+  debtRatio: number;
+  savingsRate: number;
+  cashRunway: number;
+  debtTrend: boolean;
+}
+
+export function getHealthScore(db: Db = defaultDb): HealthScoreResult {
+  const nw = getNetWorth(db);
+  const totalCash = nw.accounts.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+  const totalDebt = nw.debts.reduce((sum, d) => sum + d.remaining, 0);
+
+  // Monthly income from recurring salary events
+  const salaryEvents = db
+    .select()
+    .from(recurring)
+    .where(and(eq(recurring.isActive, true), eq(recurring.type, "salary")))
+    .all();
+  const monthlyIncome = salaryEvents.reduce((sum, e) => sum + Math.abs(e.amount), 0);
+
+  // Monthly fixed expenses (recurring expenses + debt payments)
+  const fixedExpenses = db
+    .select()
+    .from(recurring)
+    .where(
+      and(
+        eq(recurring.isActive, true),
+        sql`${recurring.type} IN ('rent', 'subscription', 'bill')`
+      )
+    )
+    .all();
+  const monthlyFixedExpenses = fixedExpenses.reduce(
+    (sum, e) => sum + Math.abs(e.amount),
+    0
+  );
+  const allDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+  const monthlyDebtPayments = allDebts.reduce(
+    (sum, d) => sum + d.monthlyPayment,
+    0
+  );
+  const totalMonthlyExpenses = monthlyFixedExpenses + monthlyDebtPayments;
+
+  // Metric 1: Debt-to-income ratio (annual) — weight 40%
+  const annualIncome = monthlyIncome * 12;
+  const debtToIncomeRatio = annualIncome > 0 ? totalDebt / annualIncome : 99;
+  let debtScore: number;
+  if (debtToIncomeRatio < 0.3) debtScore = 100;
+  else if (debtToIncomeRatio < 0.5) debtScore = 75;
+  else if (debtToIncomeRatio < 0.8) debtScore = 50;
+  else debtScore = 15;
+
+  // Metric 2: Savings rate — weight 30%
+  const monthlySavings = monthlyIncome - totalMonthlyExpenses;
+  const savingsRate = monthlyIncome > 0 ? monthlySavings / monthlyIncome : 0;
+  let savingsScore: number;
+  if (savingsRate > 0.2) savingsScore = 100;
+  else if (savingsRate > 0.1) savingsScore = 75;
+  else if (savingsRate > 0) savingsScore = 50;
+  else savingsScore = 15;
+
+  // Metric 3: Cash runway (months) — weight 20%
+  const cashRunway =
+    totalMonthlyExpenses > 0 ? totalCash / totalMonthlyExpenses : 0;
+  let runwayScore: number;
+  if (cashRunway > 3) runwayScore = 100;
+  else if (cashRunway > 1) runwayScore = 75;
+  else if (cashRunway > 0.5) runwayScore = 40;
+  else runwayScore = 15;
+
+  // Metric 4: Debt trend — weight 10%
+  const debtTrend = monthlyDebtPayments > 0;
+  const trendScore = debtTrend ? 80 : 30;
+
+  // Weighted score
+  const score = Math.round(
+    debtScore * 0.4 +
+      savingsScore * 0.3 +
+      runwayScore * 0.2 +
+      trendScore * 0.1
+  );
+
+  let status: HealthScoreResult["status"];
+  if (score >= 80) status = "great";
+  else if (score >= 60) status = "ok";
+  else if (score >= 40) status = "warning";
+  else status = "danger";
+
+  return {
+    score,
+    status,
+    debtRatio: debtToIncomeRatio,
+    savingsRate,
+    cashRunway,
+    debtTrend,
+  };
+}
+
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
