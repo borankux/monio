@@ -16,6 +16,12 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    if (!body.name || !body.type) {
+      return NextResponse.json(
+        { error: "name and type are required" },
+        { status: 400 }
+      );
+    }
     const account = await createAccount(body);
     return NextResponse.json(account, { status: 201 });
   } catch (error) {
