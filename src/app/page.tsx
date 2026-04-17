@@ -1,4 +1,18 @@
-import Link from "next/link";
+import { Wallet, Calendar, Banknote } from "lucide-react";
+import { MetricCard } from "@/components/dashboard/metric-card";
+import { HealthScore } from "@/components/dashboard/health-score";
+import { DebtRoadmap } from "@/components/dashboard/debt-roadmap";
+import { CashflowChart } from "@/components/dashboard/cashflow-chart";
+import { PaymentCalendar } from "@/components/dashboard/payment-calendar";
+
+function formatMoney(amount: number): string {
+  return "¥" + amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatMoneyShort(amount: number): string {
+  if (Math.abs(amount) >= 10000) return `¥${(amount / 10000).toFixed(1)}万`;
+  return "¥" + amount.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+}
 
 interface DashboardData {
   netWorth: {
@@ -17,28 +31,70 @@ interface DashboardData {
     freedomDate: string;
     debts: { name: string; remaining: number; monthsLeft: number; payoffDate: string }[];
   };
-}
-
-function formatMoney(amount: number): string {
-  return "¥" + amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  healthScore: {
+    score: number;
+    status: "danger" | "warning" | "ok" | "great";
+    debtRatio: number;
+    savingsRate: number;
+    cashRunway: number;
+  };
 }
 
 export default async function DashboardPage() {
-  let data: DashboardData | null = null;
-  let error: string | null = null;
-
   try {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/insights/dashboard`, {
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`API returned ${res.status}`);
-    data = await res.json();
-  } catch (e) {
-    error = e instanceof Error ? e.message : "Failed to load dashboard data";
-  }
+    const [dashboardRes, cashflowRes, roadmapRes] = await Promise.all([
+      fetch(`${baseUrl}/api/insights/dashboard`, { cache: "no-store" }),
+      fetch(`${baseUrl}/api/insights/cashflow?months=6`, { cache: "no-store" }),
+      fetch(`${baseUrl}/api/insights/debt-roadmap?strategy=avalanche`, { cache: "no-store" }),
+    ]);
 
-  if (error || !data) {
+    if (!dashboardRes.ok) throw new Error(`Dashboard API returned ${dashboardRes.status}`);
+    const data: DashboardData = await dashboardRes.json();
+    const cashflow = await cashflowRes.json();
+    const roadmap = await roadmapRes.json();
+
+    return (
+      <div className="space-y-6">
+        {/* Row 1: Health Score + Key Metrics */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <HealthScore score={data.healthScore.score} status={data.healthScore.status} />
+          <MetricCard
+            title="净资产"
+            value={formatMoneyShort(data.netWorth.netWorth)}
+            subtitle={`${data.netWorth.accounts.length} 个账户 · ${data.netWorth.debts.length} 笔负债`}
+            icon={<Wallet className="w-5 h-5" />}
+          />
+          <MetricCard
+            title="距发薪日"
+            value={`${data.daysToPayday.daysToPayday} 天`}
+            subtitle={`每日可花 ${formatMoney(data.daysToPayday.maxDailySpend)}`}
+            icon={<Calendar className="w-5 h-5" />}
+          />
+          <MetricCard
+            title="本月可用"
+            value={formatMoneyShort(data.daysToPayday.remainingBalance)}
+            subtitle={`下次发薪 ${data.daysToPayday.nextPayDate}`}
+            icon={<Banknote className="w-5 h-5" />}
+          />
+        </div>
+
+        {/* Row 2: Debt Roadmap (full width) */}
+        <DebtRoadmap initialData={roadmap} />
+
+        {/* Row 3: Cashflow (2/3) + Payment Calendar (1/3) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2">
+            <CashflowChart data={cashflow} />
+          </div>
+          <div>
+            <PaymentCalendar />
+          </div>
+        </div>
+      </div>
+    );
+  } catch (e) {
+    const error = e instanceof Error ? e.message : "Failed to load dashboard data";
     return (
       <div className="flex items-center justify-center py-20">
         <div className="text-center">
@@ -51,120 +107,4 @@ export default async function DashboardPage() {
       </div>
     );
   }
-
-  const { netWorth, daysToPayday, freedomDay } = data;
-
-  return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-bold text-white">财务概览</h1>
-
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Net Worth Card */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
-          <p className="text-sm text-zinc-400 mb-1">净资产</p>
-          <p className="text-3xl font-bold text-white">
-            {formatMoney(netWorth.netWorth)}
-          </p>
-          <p className="text-xs text-zinc-500 mt-2">
-            虚拟财富 {formatMoney(netWorth.virtualWealth)}
-          </p>
-        </div>
-
-        {/* Days to Payday Card */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
-          <p className="text-sm text-zinc-400 mb-1">距发薪日</p>
-          <p className="text-3xl font-bold text-white">
-            {daysToPayday.daysToPayday}
-            <span className="text-lg text-zinc-400 ml-1">天</span>
-          </p>
-          <p className="text-xs text-zinc-500 mt-2">
-            每日可花 {formatMoney(daysToPayday.maxDailySpend)}
-          </p>
-        </div>
-
-        {/* Freedom Day Card */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
-          <p className="text-sm text-zinc-400 mb-1">自由日</p>
-          <p className="text-3xl font-bold text-white">
-            {freedomDay.debts.length === 0
-              ? "已自由"
-              : freedomDay.freedomDate}
-          </p>
-          <p className="text-xs text-zinc-500 mt-2">
-            {freedomDay.debts.length === 0
-              ? "没有负债"
-              : `${freedomDay.debts.length} 笔负债待还`}
-          </p>
-        </div>
-      </div>
-
-      {/* Accounts Breakdown */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
-        <h2 className="text-lg font-semibold text-white mb-4">账户明细</h2>
-        {netWorth.accounts.length === 0 ? (
-          <p className="text-zinc-500 text-sm">暂无账户</p>
-        ) : (
-          <div className="space-y-2">
-            {netWorth.accounts.map((account) => (
-              <div
-                key={account.id}
-                className="flex items-center justify-between py-2 border-b border-zinc-800 last:border-0"
-              >
-                <div>
-                  <span className="text-sm text-white">{account.name}</span>
-                  <span className="text-xs text-zinc-500 ml-2">
-                    ({account.type})
-                  </span>
-                </div>
-                <span
-                  className={`text-sm font-mono ${
-                    account.balance >= 0 ? "text-green-400" : "text-red-400"
-                  }`}
-                >
-                  {formatMoney(account.balance)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Debts Breakdown */}
-      {freedomDay.debts.length > 0 && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
-          <h2 className="text-lg font-semibold text-white mb-4">负债明细</h2>
-          <div className="space-y-2">
-            {freedomDay.debts.map((debt, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between py-2 border-b border-zinc-800 last:border-0"
-              >
-                <div>
-                  <span className="text-sm text-white">{debt.name}</span>
-                  <span className="text-xs text-zinc-500 ml-2">
-                    {debt.monthsLeft >= 999
-                      ? "无法还清"
-                      : `剩余 ${debt.monthsLeft} 个月`}
-                  </span>
-                </div>
-                <span className="text-sm font-mono text-red-400">
-                  {formatMoney(debt.remaining)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="text-center">
-        <Link
-          href="/transactions"
-          className="text-sm text-zinc-400 hover:text-white transition-colors"
-        >
-          查看全部交易记录 &rarr;
-        </Link>
-      </div>
-    </div>
-  );
 }

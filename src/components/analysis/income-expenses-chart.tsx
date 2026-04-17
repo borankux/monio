@@ -43,8 +43,8 @@ export function IncomeExpensesChart({ data }: IncomeExpensesProps) {
                 borderRadius: "8px",
                 color: "#fff",
               }}
-              formatter={(value: number, name: string) => [
-                `¥${value.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}`,
+              formatter={(value, name) => [
+                `¥${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 0 })}`,
                 name === "income" ? "收入" : name === "expenses" ? "支出" : "结余",
               ]}
             />

@@ -56,7 +56,7 @@ export function SpendingBreakdown({ data }: SpendingBreakdownProps) {
                     borderRadius: "8px",
                     color: "#fff",
                   }}
-                  formatter={(value: number) => formatMoney(value)}
+                  formatter={(value) => formatMoney(Number(value))}
                 />
               </PieChart>
             </ResponsiveContainer>

@@ -53,8 +53,8 @@ export function CashflowChart({ data }: CashflowChartProps) {
                 borderRadius: "8px",
                 color: "#fff",
               }}
-              formatter={(value: number, name: string) => [
-                formatMoney(value),
+              formatter={(value, name) => [
+                formatMoney(Number(value)),
                 name === "income" ? "收入" : name === "expenses" ? "支出" : "余额",
               ]}
             />
