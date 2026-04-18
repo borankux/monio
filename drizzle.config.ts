@@ -3,5 +3,5 @@ export default {
   schema: "./src/db/schema.ts",
   out: "./drizzle",
   dialect: "sqlite",
-  dbCredentials: { url: "./frank-finance.db" },
+  dbCredentials: { url: "./monio.db" },
 } satisfies Config;

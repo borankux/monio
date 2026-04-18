@@ -49,6 +49,7 @@ export function MonthlyTrends({ data }: MonthlyTrendsProps) {
               stackId="1"
               stroke="#10b981"
               fill="rgba(16,185,129,0.15)"
+              animationDuration={400}
             />
             <Area
               type="monotone"
@@ -56,6 +57,7 @@ export function MonthlyTrends({ data }: MonthlyTrendsProps) {
               stackId="2"
               stroke="#ef4444"
               fill="rgba(239,68,68,0.15)"
+              animationDuration={400}
             />
           </AreaChart>
         </ResponsiveContainer>

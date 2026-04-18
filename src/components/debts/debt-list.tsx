@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { DebtForm } from "./debt-form";
 import { RecordPayment } from "./record-payment";
 
@@ -24,6 +24,15 @@ const typeLabels: Record<string, string> = {
   installment: "分期",
 };
 
+type SortKey = "remaining-desc" | "remaining-asc" | "payment-desc" | "payment-asc" | "rate-desc";
+const SORT_OPTIONS: { key: SortKey; label: string }[] = [
+  { key: "remaining-desc", label: "剩余金额 ↓" },
+  { key: "remaining-asc", label: "剩余金额 ↑" },
+  { key: "payment-desc", label: "月供 ↓" },
+  { key: "payment-asc", label: "月供 ↑" },
+  { key: "rate-desc", label: "利率 ↓" },
+];
+
 function formatMoney(n: number): string {
   return "¥" + n.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
 }
@@ -34,6 +43,11 @@ export function DebtList() {
   const [editDebt, setEditDebt] = useState<Debt | null>(null);
   const [paymentDebt, setPaymentDebt] = useState<Debt | null>(null);
 
+  // Filters
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"active" | "paid" | "all">("active");
+  const [sortBy, setSortBy] = useState<SortKey>("remaining-desc");
+
   const loadDebts = async () => {
     const res = await fetch("/api/debts");
     setDebts(await res.json());
@@ -41,8 +55,51 @@ export function DebtList() {
 
   useEffect(() => { loadDebts(); }, []);
 
-  const totalRemaining = debts.reduce((s, d) => s + d.remaining, 0);
-  const totalMonthly = debts.reduce((s, d) => s + d.monthlyPayment, 0);
+  const filteredDebts = useMemo(() => {
+    let list = [...debts];
+
+    // Type filter
+    if (typeFilter !== "all") {
+      list = list.filter((d) => d.type === typeFilter);
+    }
+
+    // Status filter
+    if (statusFilter === "active") {
+      list = list.filter((d) => d.remaining > 0);
+    } else if (statusFilter === "paid") {
+      list = list.filter((d) => d.remaining <= 0);
+    }
+
+    // Sort
+    switch (sortBy) {
+      case "remaining-desc":
+        list.sort((a, b) => b.remaining - a.remaining);
+        break;
+      case "remaining-asc":
+        list.sort((a, b) => a.remaining - b.remaining);
+        break;
+      case "payment-desc":
+        list.sort((a, b) => b.monthlyPayment - a.monthlyPayment);
+        break;
+      case "payment-asc":
+        list.sort((a, b) => a.monthlyPayment - b.monthlyPayment);
+        break;
+      case "rate-desc":
+        list.sort((a, b) => (b.interestRate ?? 0) - (a.interestRate ?? 0));
+        break;
+    }
+
+    return list;
+  }, [debts, typeFilter, statusFilter, sortBy]);
+
+  const totalRemaining = filteredDebts.reduce((s, d) => s + d.remaining, 0);
+  const totalMonthly = filteredDebts.reduce((s, d) => s + d.monthlyPayment, 0);
+
+  // Get unique types from data
+  const debtTypes = useMemo(() => {
+    const types = new Set(debts.map((d) => d.type));
+    return Array.from(types);
+  }, [debts]);
 
   return (
     <div className="space-y-4">
@@ -61,8 +118,70 @@ export function DebtList() {
         </button>
       </div>
 
+      {/* Filter bar */}
+      <div className="glass-card px-4 py-3 flex flex-wrap items-center gap-3">
+        {/* Type filter */}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setTypeFilter("all")}
+            className={`px-2.5 py-1 text-xs rounded-lg transition-colors ${
+              typeFilter === "all"
+                ? "bg-violet-600 text-white"
+                : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+            }`}
+          >
+            全部类型
+          </button>
+          {debtTypes.map((t) => (
+            <button
+              key={t}
+              onClick={() => setTypeFilter(t)}
+              className={`px-2.5 py-1 text-xs rounded-lg transition-colors ${
+                typeFilter === t
+                  ? "bg-violet-600 text-white"
+                  : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              {typeLabels[t] ?? t}
+            </button>
+          ))}
+        </div>
+
+        <div className="h-5 w-px bg-white/10" />
+
+        {/* Status filter */}
+        <div className="flex items-center gap-1.5">
+          {([["active", "进行中"], ["paid", "已还清"], ["all", "全部"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setStatusFilter(key)}
+              className={`px-2.5 py-1 text-xs rounded-lg transition-colors ${
+                statusFilter === key
+                  ? "bg-violet-600 text-white"
+                  : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="h-5 w-px bg-white/10" />
+
+        {/* Sort */}
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as SortKey)}
+          className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+        >
+          {SORT_OPTIONS.map((opt) => (
+            <option key={opt.key} value={opt.key}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+
       <div className="divide-y divide-white/5">
-        {debts.map((debt) => {
+        {filteredDebts.map((debt) => {
           const progress = debt.totalAmount > 0
             ? ((debt.totalAmount - debt.remaining) / debt.totalAmount) * 100
             : 0;
@@ -111,6 +230,11 @@ export function DebtList() {
             </div>
           );
         })}
+        {filteredDebts.length === 0 && (
+          <div className="glass-card p-8 text-center text-zinc-500">
+            没有匹配的债务
+          </div>
+        )}
       </div>
 
       <DebtForm

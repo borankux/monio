@@ -4,6 +4,9 @@ import { HealthScore } from "@/components/dashboard/health-score";
 import { DebtRoadmap } from "@/components/dashboard/debt-roadmap";
 import { CashflowChart } from "@/components/dashboard/cashflow-chart";
 import { PaymentCalendar } from "@/components/dashboard/payment-calendar";
+import { CashflowWarning } from "@/components/dashboard/cashflow-warning";
+import { NetWorthTrend } from "@/components/dashboard/net-worth-trend";
+import { QuickEntry } from "@/components/dashboard/quick-entry";
 
 function formatMoney(amount: number): string {
   return "¥" + amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -43,16 +46,18 @@ interface DashboardData {
 export default async function DashboardPage() {
   try {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    const [dashboardRes, cashflowRes, roadmapRes] = await Promise.all([
+    const [dashboardRes, cashflowRes, roadmapRes, trendRes] = await Promise.all([
       fetch(`${baseUrl}/api/insights/dashboard`, { cache: "no-store" }),
       fetch(`${baseUrl}/api/insights/cashflow?months=6`, { cache: "no-store" }),
       fetch(`${baseUrl}/api/insights/debt-roadmap?strategy=avalanche`, { cache: "no-store" }),
+      fetch(`${baseUrl}/api/insights/net-worth-trend?months=12`, { cache: "no-store" }),
     ]);
 
     if (!dashboardRes.ok) throw new Error(`Dashboard API returned ${dashboardRes.status}`);
     const data: DashboardData = await dashboardRes.json();
     const cashflow = await cashflowRes.json();
     const roadmap = await roadmapRes.json();
+    const trend = await trendRes.json();
 
     return (
       <div className="space-y-6">
@@ -79,10 +84,16 @@ export default async function DashboardPage() {
           />
         </div>
 
-        {/* Row 2: Debt Roadmap (full width) */}
+        {/* Row 2: Cashflow Warning + Net Worth Trend */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <CashflowWarning />
+          <NetWorthTrend data={trend} />
+        </div>
+
+        {/* Row 3: Debt Roadmap (full width) */}
         <DebtRoadmap initialData={roadmap} />
 
-        {/* Row 3: Cashflow (2/3) + Payment Calendar (1/3) */}
+        {/* Row 4: Cashflow (2/3) + Payment Calendar (1/3) */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2">
             <CashflowChart data={cashflow} />
@@ -91,6 +102,9 @@ export default async function DashboardPage() {
             <PaymentCalendar />
           </div>
         </div>
+
+        {/* Quick Entry floating button */}
+        <QuickEntry />
       </div>
     );
   } catch (e) {

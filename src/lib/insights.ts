@@ -299,6 +299,44 @@ export function getSpendingBreakdown(
   }));
 }
 
+// ── Actual Cashflow (from real transactions) ───────────────────────────────
+
+export interface ActualCashflowMonth {
+  month: string;
+  income: number;
+  expenses: number;
+}
+
+export function getActualCashflow(
+  dateFrom: string,
+  dateTo: string,
+  db: Db = defaultDb
+): ActualCashflowMonth[] {
+  const rows = db
+    .select({
+      month: sql<string>`strftime('%Y-%m', ${transactions.date})`,
+      income: sql<number>`SUM(CASE WHEN ${transactions.type} = 'income' THEN ${transactions.amount} ELSE 0 END)`,
+      expenses: sql<number>`SUM(CASE WHEN ${transactions.type} = 'expense' THEN ABS(${transactions.amount}) ELSE 0 END)`,
+    })
+    .from(transactions)
+    .where(
+      and(
+        gte(transactions.date, dateFrom),
+        lte(transactions.date, dateTo),
+        sql`${transactions.type} IN ('income', 'expense')`
+      )
+    )
+    .groupBy(sql`strftime('%Y-%m', ${transactions.date})`)
+    .orderBy(sql`strftime('%Y-%m', ${transactions.date})`)
+    .all();
+
+  return rows.map((r) => ({
+    month: r.month,
+    income: r.income,
+    expenses: r.expenses,
+  }));
+}
+
 // ── Cashflow Projection ────────────────────────────────────────────────────
 
 export interface CashflowMonth {
@@ -556,7 +594,7 @@ export function getDebtRoadmap(
 export interface CalendarPaymentItem {
   name: string;
   amount: number;
-  type: "recurring" | "debt";
+  type: "income" | "recurring" | "debt";
 }
 
 export interface CalendarDay {
@@ -565,13 +603,27 @@ export interface CalendarDay {
 }
 
 export function getPaymentCalendar(
-  month: string, // YYYY-MM format
+  month: string, // YYYY-MM format — interpreted as the pay period starting that month's payday
   db: Db = defaultDb
 ): CalendarDay[] {
   const [year, mon] = month.split("-").map(Number);
-  const daysInMonth = new Date(year, mon, 0).getDate();
 
-  // Get all recurring events
+  // Find payday from salary recurring events
+  const salaryEvents = db
+    .select()
+    .from(recurring)
+    .where(and(eq(recurring.isActive, true), eq(recurring.type, "salary")))
+    .all();
+
+  const payday = salaryEvents.length > 0 && salaryEvents[0].monthlyDueDay !== null
+    ? salaryEvents[0].monthlyDueDay
+    : 1; // fallback to 1st
+
+  // Pay period: from payday of this month to day before payday of next month
+  const periodStart = new Date(year, mon - 1, payday); // e.g. Apr 17
+  const periodEnd = new Date(year, mon, payday - 1);     // e.g. May 16
+
+  // Get all active recurring events
   const activeRecurring = db
     .select()
     .from(recurring)
@@ -587,41 +639,52 @@ export function getPaymentCalendar(
 
   const calendar: Map<string, CalendarPaymentItem[]> = new Map();
 
-  // Initialize all days
-  for (let d = 1; d <= daysInMonth; d++) {
-    const date = `${month}-${String(d).padStart(2, "0")}`;
-    calendar.set(date, []);
+  // Initialize all days in the pay period
+  const d = new Date(periodStart);
+  while (d <= periodEnd) {
+    const dateStr = d.toISOString().slice(0, 10);
+    calendar.set(dateStr, []);
+    d.setDate(d.getDate() + 1);
   }
 
-  // Add recurring events
+  // Helper: add event to nearest date within the period
+  const addEvent = (dateStr: string, item: CalendarPaymentItem) => {
+    const items = calendar.get(dateStr);
+    if (items) items.push(item);
+  };
+
+  // Add recurring events for both months in the period
   for (const evt of activeRecurring) {
     if (evt.frequency === "monthly" && evt.monthlyDueDay !== null) {
-      const dueDay = Math.min(evt.monthlyDueDay, daysInMonth);
-      const date = `${month}-${String(dueDay).padStart(2, "0")}`;
-      const items = calendar.get(date);
-      if (items) {
-        items.push({
-          name: evt.description,
-          amount: Math.abs(evt.amount),
-          type: "recurring",
-        });
-      }
+      const dueDay = evt.monthlyDueDay;
+
+      // Try first month of period
+      const daysInFirstMonth = new Date(year, mon, 0).getDate();
+      const date1 = `${month}-${String(Math.min(dueDay, daysInFirstMonth)).padStart(2, "0")}`;
+      const amount = Math.abs(evt.amount);
+      const evtType = evt.type === "salary" ? "income" as const : "recurring" as const;
+      addEvent(date1, { name: evt.description, amount, type: evtType });
+
+      // Try second month of period
+      const nextMonth = `${year}-${String(mon + 1).padStart(2, "0")}`;
+      const daysInNextMonth = new Date(year, mon + 1, 0).getDate();
+      const date2 = `${nextMonth}-${String(Math.min(dueDay, daysInNextMonth)).padStart(2, "0")}`;
+      addEvent(date2, { name: evt.description, amount, type: evtType });
     }
   }
 
   // Add debt payments
   for (const debt of activeDebts) {
     if (debt.monthlyDueDay !== null && debt.monthlyPayment > 0) {
-      const dueDay = Math.min(debt.monthlyDueDay, daysInMonth);
-      const date = `${month}-${String(dueDay).padStart(2, "0")}`;
-      const items = calendar.get(date);
-      if (items) {
-        items.push({
-          name: debt.name,
-          amount: debt.monthlyPayment,
-          type: "debt",
-        });
-      }
+      const dueDay = debt.monthlyDueDay;
+      const daysInFirstMonth = new Date(year, mon, 0).getDate();
+      const date1 = `${month}-${String(Math.min(dueDay, daysInFirstMonth)).padStart(2, "0")}`;
+      addEvent(date1, { name: debt.name, amount: debt.monthlyPayment, type: "debt" });
+
+      const nextMonth = `${year}-${String(mon + 1).padStart(2, "0")}`;
+      const daysInNextMonth = new Date(year, mon + 1, 0).getDate();
+      const date2 = `${nextMonth}-${String(Math.min(dueDay, daysInNextMonth)).padStart(2, "0")}`;
+      addEvent(date2, { name: debt.name, amount: debt.monthlyPayment, type: "debt" });
     }
   }
 
@@ -631,6 +694,212 @@ export function getPaymentCalendar(
     if (items.length > 0) {
       result.push({ date, items });
     }
+  }
+
+  return result;
+}
+
+// ── Cashflow Warning ───────────────────────────────────────────────────────
+
+export interface UpcomingBill {
+  name: string;
+  amount: number;
+  date: string;
+  type: "income" | "recurring" | "debt";
+}
+
+export interface CashflowWarningResult {
+  currentBalance: number;
+  totalBillsRemaining: number;
+  remainingAfterBills: number;
+  bills: UpcomingBill[];
+  status: "safe" | "tight" | "danger";
+  daysLeft: number;         // days until next payday
+  nextPayDate: string;
+}
+
+export function getCashflowWarning(db: Db = defaultDb): CashflowWarningResult {
+  const today = new Date();
+  const todayStr = today.toISOString().slice(0, 10);
+
+  // Find payday from salary recurring events
+  const salaryEvents = db
+    .select()
+    .from(recurring)
+    .where(and(eq(recurring.isActive, true), eq(recurring.type, "salary")))
+    .all();
+
+  const payday = salaryEvents.length > 0 && salaryEvents[0].monthlyDueDay !== null
+    ? salaryEvents[0].monthlyDueDay
+    : 1;
+
+  // Calculate next payday
+  const nextPayDate = getNextDayOfMonth(today, payday);
+  const nextPayDateStr = nextPayDate.toISOString().slice(0, 10);
+  const daysLeft = Math.max(1, Math.ceil(
+    (nextPayDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+  ));
+
+  // Current total balance (exclude credit cards as "available cash")
+  const allAccounts = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.isActive, true))
+    .all();
+
+  let currentBalance = 0;
+  for (const a of allAccounts) {
+    if (a.type === "credit_card" || (a as any).type === "credit") {
+      continue;
+    }
+    currentBalance += a.balance;
+  }
+
+  const bills: UpcomingBill[] = [];
+
+  // Get all recurring events between today and next payday
+  const activeRecurring = db
+    .select()
+    .from(recurring)
+    .where(eq(recurring.isActive, true))
+    .all();
+
+  for (const evt of activeRecurring) {
+    if (evt.frequency === "monthly" && evt.monthlyDueDay !== null) {
+      const dueDay = evt.monthlyDueDay;
+      // Find the occurrence of this event between today and nextPayDate
+      const candidate = getNextDayOfMonth(today, dueDay);
+      if (candidate <= nextPayDate) {
+        const date = candidate.toISOString().slice(0, 10);
+        if (date >= todayStr) {
+          bills.push({
+            name: evt.description,
+            amount: Math.abs(evt.amount),
+            date,
+            type: evt.type === "salary" ? "income" : "recurring",
+          });
+        }
+      }
+    }
+  }
+
+  // Get debt payments between today and next payday
+  const activeDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  for (const debt of activeDebts) {
+    if (debt.monthlyDueDay !== null && debt.monthlyPayment > 0) {
+      const candidate = getNextDayOfMonth(today, debt.monthlyDueDay);
+      if (candidate <= nextPayDate) {
+        const date = candidate.toISOString().slice(0, 10);
+        if (date >= todayStr) {
+          bills.push({
+            name: debt.name,
+            amount: debt.monthlyPayment,
+            date,
+            type: "debt",
+          });
+        }
+      }
+    }
+  }
+
+  // Sort bills by date
+  bills.sort((a, b) => a.date.localeCompare(b.date));
+
+  const totalBillsRemaining = bills
+    .filter((b) => b.type !== "income")
+    .reduce((s, b) => s + b.amount, 0);
+  const totalIncomeExpected = bills
+    .filter((b) => b.type === "income")
+    .reduce((s, b) => s + b.amount, 0);
+  const remainingAfterBills = currentBalance - totalBillsRemaining + totalIncomeExpected;
+
+  let status: "safe" | "tight" | "danger";
+  if (remainingAfterBills > 0) status = "safe";
+  else if (remainingAfterBills > -totalBillsRemaining * 0.2) status = "tight";
+  else status = "danger";
+
+  return {
+    currentBalance,
+    totalBillsRemaining,
+    remainingAfterBills,
+    bills,
+    status,
+    daysLeft,
+    nextPayDate: nextPayDateStr,
+  };
+}
+
+// ── Net Worth Trend ────────────────────────────────────────────────────────
+
+export interface NetWorthTrendPoint {
+  month: string;
+  netWorth: number;
+  income: number;
+  expenses: number;
+}
+
+export function getNetWorthTrend(months: number = 12, db: Db = defaultDb): NetWorthTrendPoint[] {
+  const now = new Date();
+
+  // Current net worth anchor point
+  const nw = getNetWorth(db);
+  const currentNetWorth = nw.netWorth;
+
+  // Get actual cashflow data for past months
+  const from = new Date(now.getFullYear(), now.getMonth() - months, 1);
+  const fromStr = from.toISOString().slice(0, 10);
+  const toStr = now.toISOString().slice(0, 10);
+
+  const rows = db
+    .select({
+      month: sql<string>`strftime('%Y-%m', ${transactions.date})`,
+      income: sql<number>`SUM(CASE WHEN ${transactions.type} = 'income' THEN ${transactions.amount} ELSE 0 END)`,
+      expenses: sql<number>`SUM(CASE WHEN ${transactions.type} = 'expense' THEN ABS(${transactions.amount}) ELSE 0 END)`,
+    })
+    .from(transactions)
+    .where(
+      and(
+        gte(transactions.date, fromStr),
+        lte(transactions.date, toStr),
+        sql`${transactions.type} IN ('income', 'expense')`
+      )
+    )
+    .groupBy(sql`strftime('%Y-%m', ${transactions.date})`)
+    .orderBy(sql`strftime('%Y-%m', ${transactions.date})`)
+    .all();
+
+  // Reconstruct: work backwards from current net worth
+  // Current net worth = historical net worth + all net income since then
+  // So: historical_nw = current_nw - cumulative_net_since_then
+
+  // Calculate cumulative net from most recent to oldest
+  const result: NetWorthTrendPoint[] = [];
+  let cumulativeOffset = 0;
+
+  // Process in reverse (newest to oldest) to calculate offsets
+  const reversed = [...rows].reverse();
+  const offsets: Map<string, number> = new Map();
+
+  for (const row of reversed) {
+    const net = row.income - row.expenses;
+    cumulativeOffset += net;
+    offsets.set(row.month, cumulativeOffset);
+  }
+
+  // Now build the trend from oldest to newest
+  for (const row of rows) {
+    const offset = offsets.get(row.month) || 0;
+    result.push({
+      month: row.month,
+      netWorth: currentNetWorth - offset + (row.income - row.expenses),
+      income: row.income,
+      expenses: row.expenses,
+    });
   }
 
   return result;

@@ -2,7 +2,9 @@ import Link from "next/link";
 
 const navItems = [
   { href: "/", label: "首页" },
+  { href: "/wallet", label: "钱包" },
   { href: "/transactions", label: "交易" },
+  { href: "/recurring", label: "洞察" },
   { href: "/analysis", label: "分析" },
   { href: "/debts", label: "债务" },
 ];
@@ -17,7 +19,7 @@ export function Nav() {
               href="/"
               className="text-lg font-bold text-white tracking-tight"
             >
-              Frank Finance
+              Monio
             </Link>
             <div className="flex items-center gap-1 text-sm">
               {navItems.map((item) => (

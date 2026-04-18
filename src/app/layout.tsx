@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Frank Finance",
-  description: "Frank's Personal Finance Dashboard",
+  title: "Monio",
+  description: "Personal Finance Dashboard",
 };
 
 export default function RootLayout({

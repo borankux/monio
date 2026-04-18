@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# database (contains personal data)
+*.db
+*.db-shm
+*.db-wal
+
+# personal config
+CLAUDE.md
+AGENTS.md
+.claude/
+.superpowers/

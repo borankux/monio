@@ -1,3 +1,6 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
 interface Transaction {
@@ -12,6 +15,12 @@ interface Transaction {
   source: string;
 }
 
+interface Category {
+  id: number;
+  name: string;
+  type: string;
+}
+
 function formatMoney(amount: number): string {
   const abs = Math.abs(amount);
   const formatted = abs.toLocaleString("zh-CN", {
@@ -23,28 +32,65 @@ function formatMoney(amount: number): string {
 
 const PAGE_SIZE = 50;
 
-export default async function TransactionsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string }>;
-}) {
-  const params = await searchParams;
-  const page = Number(params.page ?? "1");
+const TYPE_OPTIONS = [
+  { key: "", label: "全部" },
+  { key: "income", label: "收入" },
+  { key: "expense", label: "支出" },
+  { key: "transfer", label: "转账" },
+];
 
-  let transactions: Transaction[] = [];
-  let error: string | null = null;
+export default function TransactionsPage() {
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
 
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    const res = await fetch(`${baseUrl}/api/transactions`, {
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`API returned ${res.status}`);
-    const data = await res.json();
-    transactions = Array.isArray(data) ? data : data.transactions ?? [];
-  } catch (e) {
-    error = e instanceof Error ? e.message : "Failed to load transactions";
-  }
+  // Filters
+  const [typeFilter, setTypeFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [fromMonth, setFromMonth] = useState("");
+  const [toMonth, setToMonth] = useState("");
+  const [search, setSearch] = useState("");
+
+  // Load categories once
+  useEffect(() => {
+    fetch("/api/categories")
+      .then((r) => r.json())
+      .then(setCategories)
+      .catch(() => {});
+  }, []);
+
+  const buildUrl = useCallback(() => {
+    const params = new URLSearchParams();
+    if (typeFilter) params.set("type", typeFilter);
+    if (categoryFilter) params.set("categoryId", categoryFilter);
+    if (fromMonth) params.set("dateFrom", `${fromMonth}-01`);
+    if (toMonth) {
+      const [y, m] = toMonth.split("-").map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      params.set("dateTo", `${toMonth}-${lastDay}`);
+    }
+    if (search) params.set("search", search);
+    return `/api/transactions?${params.toString()}`;
+  }, [typeFilter, categoryFilter, fromMonth, toMonth, search]);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(buildUrl());
+      if (!res.ok) throw new Error(`API returned ${res.status}`);
+      const data = await res.json();
+      setTransactions(Array.isArray(data) ? data : data.transactions ?? []);
+      setPage(1);
+    } catch {
+      setTransactions([]);
+    }
+    setLoading(false);
+  }, [buildUrl]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const totalPages = Math.ceil(transactions.length / PAGE_SIZE);
   const displayed = transactions.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -58,13 +104,74 @@ export default async function TransactionsPage({
         </span>
       </div>
 
-      {error && (
-        <div className="glass-card p-6 text-center border-red-500/20">
-          <p className="text-red-400">{error}</p>
+      {/* Filter bar */}
+      <div className="glass-card px-4 py-3 mb-4 flex flex-wrap items-center gap-3 flex-shrink-0">
+        {/* Type pills */}
+        <div className="flex items-center gap-1.5">
+          {TYPE_OPTIONS.map((opt) => (
+            <button
+              key={opt.key}
+              onClick={() => setTypeFilter(opt.key)}
+              className={`px-2.5 py-1 text-xs rounded-lg transition-colors ${
+                typeFilter === opt.key
+                  ? "bg-violet-600 text-white"
+                  : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
-      )}
 
-      {!error && displayed.length > 0 && (
+        <div className="h-5 w-px bg-white/10" />
+
+        {/* Category dropdown */}
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-300 focus:outline-none focus:border-violet-500"
+        >
+          <option value="">全部分类</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+
+        <div className="h-5 w-px bg-white/10" />
+
+        {/* Date range */}
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-zinc-500">从</span>
+          <input
+            type="month"
+            value={fromMonth}
+            onChange={(e) => setFromMonth(e.target.value)}
+            className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-zinc-300 text-xs focus:outline-none focus:border-violet-500"
+          />
+          <span className="text-zinc-500">到</span>
+          <input
+            type="month"
+            value={toMonth}
+            onChange={(e) => setToMonth(e.target.value)}
+            className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-zinc-300 text-xs focus:outline-none focus:border-violet-500"
+          />
+        </div>
+
+        <div className="h-5 w-px bg-white/10" />
+
+        {/* Search */}
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="搜索收款方/描述..."
+          className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-300 w-40 focus:outline-none focus:border-violet-500 placeholder-zinc-600"
+        />
+      </div>
+
+      {loading ? (
+        <div className="glass-card p-12 text-center text-zinc-500">加载中...</div>
+      ) : displayed.length > 0 ? (
         <div className="glass-card overflow-hidden flex-1 flex flex-col min-h-0">
           <div className="overflow-auto flex-1">
             <table className="w-full text-sm">
@@ -106,9 +213,9 @@ export default async function TransactionsPage({
           {totalPages > 1 && (
             <div className="px-4 py-3 border-t border-white/5 flex items-center justify-center gap-2 flex-shrink-0">
               {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                <Link
+                <button
                   key={p}
-                  href={`/transactions?page=${p}`}
+                  onClick={() => setPage(p)}
                   className={`px-3 py-1 text-sm rounded-lg transition-colors ${
                     p === page
                       ? "bg-white/10 text-white"
@@ -116,10 +223,14 @@ export default async function TransactionsPage({
                   }`}
                 >
                   {p}
-                </Link>
+                </button>
               ))}
             </div>
           )}
+        </div>
+      ) : (
+        <div className="glass-card p-12 text-center text-zinc-500">
+          没有匹配的交易记录
         </div>
       )}
     </div>

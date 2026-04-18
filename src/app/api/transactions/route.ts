@@ -22,6 +22,9 @@ export async function GET(request: Request) {
     if (searchParams.has("dateTo")) {
       filters.dateTo = searchParams.get("dateTo")!;
     }
+    if (searchParams.has("search")) {
+      filters.search = searchParams.get("search")!;
+    }
 
     const result = listTransactions(filters);
     return NextResponse.json(result);

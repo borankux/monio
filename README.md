@@ -1,36 +1,93 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Monio
+
+Personal finance dashboard with glassmorphism UI, debt roadmap, cashflow analysis, and smart insights.
+
+Built with Next.js 16, SQLite, Drizzle ORM, and Recharts.
+
+## Features
+
+- **Dashboard** — Health score, net worth trend, cashflow warning, quick entry
+- **Wallet** — All accounts with balances, credit card usage tracking
+- **Transactions** — Full CRUD with filtering (type, category, date range, search) and CSV import
+- **Analysis** — Real transaction-based charts with time range selectors and category toggles
+- **Debt Roadmap** — Avalanche/snowball payoff strategies with per-debt toggles
+- **Spending Insights** — Auto-detected subscriptions, fixed expenses, frequent payees
+- **Payment Calendar** — Payday-to-payday cycle view with income and bills
+- **CLI** — Quick expense logging, status check, CSV import, transfers
+
+## Tech Stack
+
+| Layer | Tech |
+|-------|------|
+| Framework | Next.js 16 (App Router) |
+| Database | SQLite via better-sqlite3 |
+| ORM | Drizzle ORM |
+| Charts | Recharts |
+| Styling | Tailwind CSS v4 |
+| UI | Glassmorphism dark theme |
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+# Install dependencies
+npm install
+
+# Generate database schema
+npm run db:generate
+
+# Run migrations
+npm run db:migrate
+
+# Start dev server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## CLI Usage
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+# Quick expense log
+npm run fin log "午餐 盒马 45"
 
-## Learn More
+# Status overview
+npm run fin status
 
-To learn more about Next.js, take a look at the following resources:
+# Import CSV
+npm run fin import alipay.csv --account 1
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# Transfer between accounts
+npm run fin transfer 500 --from 1 --to 2
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Project Structure
 
-## Deploy on Vercel
+```
+src/
+├── app/
+│   ├── page.tsx              # Dashboard
+│   ├── wallet/               # Account balances
+│   ├── transactions/         # Transaction list + filters
+│   ├── analysis/             # Charts with time range selectors
+│   ├── debts/                # Debt management
+│   ├── recurring/            # Subscription insights
+│   └── api/                  # REST API routes
+├── components/
+│   ├── dashboard/            # Health score, charts, calendar
+│   ├── analysis/             # Monthly trends, spending breakdown
+│   ├── debts/                # Debt list, form, payments
+│   └── layout/               # Navigation
+├── db/
+│   ├── schema.ts             # Drizzle schema
+│   └── index.ts              # Database connection
+├── lib/
+│   ├── insights.ts           # Financial calculations
+│   ├── transactions.ts       # Transaction CRUD
+│   └── recurring-insights.ts # Subscription detection
+└── cli/
+    └── fin.ts                # CLI tool
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## License
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+MIT

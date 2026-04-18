@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * fin - CLI tool for Frank Finance API
+ * fin - CLI tool for Monio API
  *
  * Usage:
  *   fin log "午餐 盒马 45"          Quick capture
@@ -202,7 +202,7 @@ async function cmdTransfer(amount: string, flags: Record<string, string>): Promi
 
 function printUsage(): void {
   console.log(`
-  fin - Frank Finance CLI
+  fin - Monio CLI
 
   Commands:
     log "<text>"                        Quick capture a raw log entry

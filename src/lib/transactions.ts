@@ -15,6 +15,7 @@ export interface TransactionFilters {
   type?: "income" | "expense" | "transfer";
   dateFrom?: string;
   dateTo?: string;
+  search?: string;
 }
 
 export function createTransaction(data: NewTransaction, db: Db = defaultDb) {
@@ -41,6 +42,12 @@ export function listTransactions(
   }
   if (filters.dateTo !== undefined) {
     conditions.push(lte(transactions.date, filters.dateTo));
+  }
+  if (filters.search) {
+    const term = `%${filters.search}%`;
+    conditions.push(
+      sql`(${transactions.payee} LIKE ${term} OR ${transactions.description} LIKE ${term})`
+    );
   }
 
   const query = db

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useMemo } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 
 interface SpendingEntry {
@@ -23,12 +24,34 @@ function formatMoney(n: number): string {
 }
 
 export function SpendingBreakdown({ data }: SpendingBreakdownProps) {
-  const total = data.reduce((s, e) => s + e.total, 0);
+  const [hiddenIds, setHiddenIds] = useState<Set<number | null>>(new Set());
+
+  // Sort data by total descending
+  const sortedData = useMemo(
+    () => [...data].sort((a, b) => b.total - a.total),
+    [data]
+  );
+
+  const visibleData = useMemo(
+    () => sortedData.filter((e) => !hiddenIds.has(e.categoryId)),
+    [sortedData, hiddenIds]
+  );
+
+  const total = visibleData.reduce((s, e) => s + e.total, 0);
+
+  const toggleCategory = (id: number | null) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <div className="glass-card p-6">
       <h2 className="text-lg font-semibold text-white mb-4">消费分布</h2>
-      {data.length === 0 ? (
+      {sortedData.length === 0 ? (
         <p className="text-sm text-zinc-500">暂无消费数据</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -36,7 +59,7 @@ export function SpendingBreakdown({ data }: SpendingBreakdownProps) {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={data}
+                  data={visibleData}
                   dataKey="total"
                   nameKey="categoryName"
                   cx="50%"
@@ -44,8 +67,9 @@ export function SpendingBreakdown({ data }: SpendingBreakdownProps) {
                   innerRadius={60}
                   outerRadius={100}
                   paddingAngle={2}
+                  animationDuration={400}
                 >
-                  {data.map((_, i) => (
+                  {visibleData.map((_, i) => (
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
                   ))}
                 </Pie>
@@ -62,21 +86,32 @@ export function SpendingBreakdown({ data }: SpendingBreakdownProps) {
             </ResponsiveContainer>
           </div>
           <div className="space-y-2">
-            {data.map((entry, i) => (
-              <div key={entry.categoryId ?? i} className="flex items-center gap-2 text-sm">
-                <div
-                  className="w-3 h-3 rounded-sm flex-shrink-0"
-                  style={{ backgroundColor: COLORS[i % COLORS.length] }}
-                />
-                <span className="text-zinc-300 flex-1 truncate">{entry.categoryName}</span>
-                <span className="text-zinc-400 font-mono text-xs">
-                  {formatMoney(entry.total)}
-                </span>
-                <span className="text-zinc-500 text-xs w-10 text-right">
-                  {total > 0 ? ((entry.total / total) * 100).toFixed(0) : 0}%
-                </span>
-              </div>
-            ))}
+            {sortedData.map((entry, i) => {
+              const isHidden = hiddenIds.has(entry.categoryId);
+              const colorIdx = visibleData.indexOf(entry);
+              const color = colorIdx >= 0 ? COLORS[colorIdx % COLORS.length] : COLORS[i % COLORS.length];
+              return (
+                <button
+                  key={entry.categoryId ?? i}
+                  onClick={() => toggleCategory(entry.categoryId)}
+                  className={`flex items-center gap-2 text-sm w-full text-left rounded-lg px-1 py-0.5 transition-opacity ${
+                    isHidden ? "opacity-30" : "opacity-100 hover:bg-white/5"
+                  }`}
+                >
+                  <div
+                    className="w-3 h-3 rounded-sm flex-shrink-0"
+                    style={{ backgroundColor: color }}
+                  />
+                  <span className="text-zinc-300 flex-1 truncate">{entry.categoryName}</span>
+                  <span className="text-zinc-400 font-mono text-xs">
+                    {formatMoney(entry.total)}
+                  </span>
+                  <span className="text-zinc-500 text-xs w-10 text-right">
+                    {total > 0 && !isHidden ? ((entry.total / total) * 100).toFixed(0) : 0}%
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

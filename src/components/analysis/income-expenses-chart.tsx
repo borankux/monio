@@ -48,8 +48,8 @@ export function IncomeExpensesChart({ data }: IncomeExpensesProps) {
                 name === "income" ? "收入" : name === "expenses" ? "支出" : "结余",
               ]}
             />
-            <Bar dataKey="income" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
-            <Bar dataKey="expenses" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
+            <Bar dataKey="income" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} animationDuration={400} />
+            <Bar dataKey="expenses" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} animationDuration={400} />
           </BarChart>
         </ResponsiveContainer>
       </div>

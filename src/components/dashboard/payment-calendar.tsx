@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 interface CalendarPaymentItem {
   name: string;
   amount: number;
-  type: "recurring" | "debt";
+  type: "income" | "recurring" | "debt";
 }
 
 interface CalendarDay {
@@ -40,7 +40,7 @@ export function PaymentCalendar() {
 
   return (
     <div className="glass-card p-6">
-      <h2 className="text-lg font-semibold text-white mb-4">还款日历</h2>
+      <h2 className="text-lg font-semibold text-white mb-4">收支日历</h2>
       {days.length === 0 ? (
         <p className="text-sm text-zinc-500">本月暂无固定还款</p>
       ) : (
@@ -69,14 +69,18 @@ export function PaymentCalendar() {
                       className="flex items-center justify-between text-sm"
                     >
                       <span className={isPast ? "text-zinc-500" : "text-zinc-300"}>
-                        {item.name}
+                        {item.type === "income" ? "💰 " : ""}{item.name}
                       </span>
                       <span
                         className={`text-xs font-mono ${
-                          isPast ? "text-zinc-600" : "text-zinc-400"
+                          item.type === "income"
+                            ? "text-emerald-400"
+                            : isPast
+                            ? "text-zinc-600"
+                            : "text-zinc-400"
                         }`}
                       >
-                        {formatMoney(item.amount)}
+                        {item.type === "income" ? "+" : ""}{formatMoney(item.amount)}
                       </span>
                     </div>
                   ))}
