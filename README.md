@@ -1,49 +1,86 @@
+<div align="center">
+
 # Monio
 
-> **AI-Native Personal Finance Dashboard**
-> Built for AI agents to manage, analyze, and visualize personal finances through natural language, CLI, and REST API.
+**Open-Source AI-Powered Personal Finance Dashboard**
 
-Monio is a personal finance tool designed around AI agent workflows. It provides a complete REST API, a CLI tool (`fin`), and a Claude Code skill — so your AI assistant can log expenses, analyze spending, track debts, and give you financial advice in natural language.
+[![GitHub stars](https://img.shields.io/github/stars/borankux/monio?style=social)](https://github.com/borankux/monio/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-powered-003B57)](https://sqlite.org/)
 
-No spreadsheets. No manual entry. Just talk to your AI.
+[English](#features) · [中文介绍](#monio-是什么) · [Report Bug](https://github.com/borankux/monio/issues) · [Request Feature](https://github.com/borankux/monio/issues)
+
+---
+
+*A personal finance tool for people who'd rather talk to AI than open a spreadsheet.*
+
+Manage expenses, track debts, analyze spending, and get financial insights — through natural language, CLI, or REST API.
+
+</div>
+
+## Why Monio?
+
+- **No manual entry** — Tell your AI "I spent 45 on lunch" and it's logged
+- **No cloud dependency** — All data stays local in SQLite
+- **No subscription** — Free, open-source, self-hosted
+- **No vendor lock-in** — REST API + CSV import/export for everything
+- **Works offline** — Full dashboard, CLI, and API without internet
 
 ## Features
 
-- **Dashboard** — Health score, net worth trend, cashflow warning, quick entry
-- **Wallet** — All accounts with balances, credit card usage tracking
-- **Transactions** — Full CRUD with filtering (type, category, date range, search) and CSV import
-- **Analysis** — Real transaction-based charts with time range selectors and category toggles
-- **Debt Roadmap** — Avalanche/snowball payoff strategies with per-debt toggles
-- **Spending Insights** — Auto-detected subscriptions, fixed expenses, frequent payees
-- **Payment Calendar** — Payday-to-payday cycle view with income and bills
-- **CLI** — Quick expense logging, status check, CSV import, transfers
-- **Claude Code Skill** — Native integration for AI-driven finance management
+| Feature | Description |
+|---------|-------------|
+| **Dashboard** | Health score, net worth trend, cashflow warning, quick entry |
+| **Wallet** | All accounts with balances, credit card usage tracking |
+| **Transactions** | Full CRUD with filtering and CSV import (Alipay, WeChat Pay, bank statements) |
+| **Analysis** | Interactive charts with time range selectors and category breakdown |
+| **Debt Roadmap** | Avalanche/snowball payoff strategies with per-debt toggles |
+| **Spending Insights** | Auto-detected subscriptions, fixed expenses, frequent payees |
+| **Payment Calendar** | Payday-to-payday cycle view with income and bills |
+| **CLI (`fin`)** | Quick expense logging, status check, CSV import, transfers |
+| **Claude Code Skill** | Native AI integration for natural language finance management |
+| **REST API** | Full CRUD for accounts, transactions, debts, and 10+ insight endpoints |
+
+## Monio 是什么？
+
+Monio 是一个开源的个人财务仪表盘，专为 AI 工作流设计。
+
+不用记账，不用打开 Excel。直接跟 AI 说"午饭花了 45"就行。
+
+- 本地运行，数据不上传（SQLite）
+- 支持 CLI、REST API、Claude Code 三种操作方式
+- 支持支付宝、微信账单 CSV 导入
+- 债务还款路线图（雪崩法/雪球法）
+- 自动识别订阅、固定支出、高频收款方
 
 ## Tech Stack
 
 | Layer | Tech |
 |-------|------|
-| Framework | Next.js 16 (App Router) |
+| Framework | [Next.js 16](https://nextjs.org/) (App Router) |
 | Database | SQLite via better-sqlite3 |
 | ORM | Drizzle ORM |
 | Charts | Recharts |
 | Styling | Tailwind CSS v4 |
 | UI | Glassmorphism dark theme |
-| AI Integration | Claude Code Skill + REST API |
+| AI | Claude Code Skill + REST API |
 
 ## Getting Started
 
 ```bash
-# Install dependencies
+# Clone
+git clone https://github.com/borankux/monio.git
+cd monio
+
+# Install
 npm install
 
-# Generate database schema
+# Setup database
 npm run db:generate
-
-# Run migrations
 npm run db:migrate
 
-# Start dev server
+# Run
 npm run dev
 ```
 
@@ -51,15 +88,15 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## AI Agent Integration
 
-### Claude Code Skill
+### Claude Code
 
-Monio ships with a built-in Claude Code skill. Copy it to your skills directory:
+Monio includes a built-in Claude Code skill:
 
 ```bash
 cp skills/fin.md ~/.claude/skills/fin/SKILL.md
 ```
 
-Once installed, Claude Code can manage your finances through natural language:
+Then just talk naturally:
 
 ```
 You: "我今天午饭花了 45 块"
@@ -72,18 +109,7 @@ You: "帮我导入支付宝账单"
 Claude: *imports CSV via API*
 ```
 
-**Trigger phrases:** "记录", "花了", "多少钱", "财务", "余额", "导入账单", "转账", "fin"
-
-### Skill: fin
-
-```yaml
----
-name: fin
-description: Monio CLI — manage accounts, log expenses, check financial status, import CSV, transfer between accounts.
----
-```
-
-#### Commands
+### CLI (`fin`)
 
 ```bash
 # Quick expense log
@@ -103,13 +129,12 @@ fin transfer 500 --from 1 --to 2
 
 ### REST API
 
-All data is accessible via REST API for any AI agent or tool to consume:
+All data is accessible via REST API — use it with any AI agent or tool:
 
 ```bash
 # Accounts
 GET    /api/accounts
 POST   /api/accounts
-PATCH  /api/accounts/:id
 
 # Transactions (with filtering)
 GET    /api/transactions?type=expense&categoryId=5&dateFrom=2026-04-01&search=盒马
@@ -119,24 +144,17 @@ POST   /api/transactions/transfer      # Account transfer
 
 # Categories
 GET    /api/categories
-POST   /api/categories
 
 # Debts
 GET    /api/debts
-POST   /api/debts
 
 # Insights
 GET    /api/insights/dashboard          # Full dashboard data
 GET    /api/insights/net-worth          # Net worth breakdown
-GET    /api/insights/net-worth-trend    # Historical trend
 GET    /api/insights/health-score       # Financial health score
-GET    /api/insights/days-to-payday     # Payday countdown
-GET    /api/insights/freedom-day        # Debt freedom date
-GET    /api/insights/cashflow           # Cashflow projection
 GET    /api/insights/cashflow-warning   # "Can I survive until payday?"
-GET    /api/insights/spending           # Spending breakdown by category
 GET    /api/insights/debt-roadmap       # Debt payoff roadmap
-GET    /api/insights/payment-calendar   # Upcoming bills calendar
+GET    /api/insights/spending           # Spending by category
 GET    /api/insights/recurring          # Auto-detected subscriptions
 ```
 
@@ -152,24 +170,35 @@ src/
 │   ├── debts/                # Debt management
 │   ├── recurring/            # Subscription insights
 │   └── api/                  # REST API routes
-├── components/
-│   ├── dashboard/            # Health score, charts, calendar
-│   ├── analysis/             # Monthly trends, spending breakdown
-│   ├── debts/                # Debt list, form, payments
-│   └── layout/               # Navigation
-├── db/
-│   ├── schema.ts             # Drizzle schema
-│   └── index.ts              # Database connection
-├── lib/
-│   ├── insights.ts           # Financial calculations
-│   ├── transactions.ts       # Transaction CRUD
-│   └── recurring-insights.ts # Subscription detection
-├── cli/
-│   └── fin.ts                # CLI tool
-└── skills/
-    └── fin.md                # Claude Code skill definition
+├── components/               # UI components
+├── db/                       # Drizzle schema + connection
+├── lib/                      # Business logic + financial calculations
+├── cli/fin.ts                # CLI tool
+└── skills/fin.md             # Claude Code skill
 ```
+
+## Roadmap
+
+- [ ] User authentication
+- [ ] AI chat interface (use without Claude Code)
+- [ ] Mobile responsive design
+- [ ] Multi-currency support
+- [ ] Budget planning & alerts
+
+## Contributing
+
+Contributions are welcome! Feel free to open an issue or submit a pull request.
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2026
+
+---
+
+<div align="center">
+
+**If you find Monio useful, please consider giving it a star!**
+
+[![Star History Chart](https://api.star-history.com/svg?repos=borankux/monio&type=Date)](https://star-history.com/#borankux/monio&Date)
+
+</div>
