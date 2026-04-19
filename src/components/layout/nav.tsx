@@ -5,6 +5,7 @@ const navItems = [
   { href: "/wallet", label: "钱包" },
   { href: "/transactions", label: "交易" },
   { href: "/recurring", label: "洞察" },
+  { href: "/daily", label: "每日收支" },
   { href: "/analysis", label: "分析" },
   { href: "/debts", label: "债务" },
 ];

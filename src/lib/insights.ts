@@ -1,6 +1,6 @@
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { db as defaultDb } from "@/db";
-import { accounts, transactions, categories, recurring, debts } from "@/db/schema";
+import { accounts, transactions, categories, recurring, debts, dailyBudgets } from "@/db/schema";
 
 type Db = typeof defaultDb;
 
@@ -903,6 +903,175 @@ export function getNetWorthTrend(months: number = 12, db: Db = defaultDb): NetWo
   }
 
   return result;
+}
+
+// ── Daily Income/Expenses ───────────────────────────────────────────────────
+
+export interface DailyEntry {
+  date: string;
+  income: number;
+  expenses: number;
+}
+
+export function getDailyIncomeExpenses(
+  dateFrom: string,
+  dateTo: string,
+  db: Db = defaultDb
+): DailyEntry[] {
+  const rows = db
+    .select({
+      date: sql<string>`strftime('%Y-%m-%d', ${transactions.date})`,
+      income: sql<number>`SUM(CASE WHEN ${transactions.type} = 'income' THEN ${transactions.amount} ELSE 0 END)`,
+      expenses: sql<number>`SUM(CASE WHEN ${transactions.type} = 'expense' THEN ABS(${transactions.amount}) ELSE 0 END)`,
+    })
+    .from(transactions)
+    .where(
+      and(
+        gte(transactions.date, dateFrom),
+        lte(transactions.date, dateTo),
+        sql`${transactions.type} IN ('income', 'expense')`
+      )
+    )
+    .groupBy(sql`strftime('%Y-%m-%d', ${transactions.date})`)
+    .orderBy(sql`strftime('%Y-%m-%d', ${transactions.date})`)
+    .all();
+
+  return rows.map((r) => ({
+    date: r.date,
+    income: r.income,
+    expenses: r.expenses,
+  }));
+}
+
+// ── Daily Budget (daily allowance) ──────────────────────────────────────────
+
+export interface DailyBudgetEntry {
+  date: string;
+  allowance: number;
+  balance: number;
+  daysToPayday: number;
+}
+
+/**
+ * Compute today's daily allowance and store it for fast retrieval.
+ * Formula: available_balance / days_to_payday
+ * available_balance = total cash - fixed bills remaining until payday + expected income
+ */
+export function computeAndStoreDailyBudget(db: Db = defaultDb): DailyBudgetEntry {
+  const today = new Date();
+  const todayStr = today.toISOString().slice(0, 10);
+
+  // Find payday from salary recurring events
+  const salaryEvents = db
+    .select()
+    .from(recurring)
+    .where(and(eq(recurring.isActive, true), eq(recurring.type, "salary")))
+    .all();
+
+  const payday = salaryEvents.length > 0 && salaryEvents[0].monthlyDueDay !== null
+    ? salaryEvents[0].monthlyDueDay
+    : 1;
+
+  const nextPayDate = getNextDayOfMonth(today, payday);
+  const daysToPayday = Math.max(1, Math.ceil(
+    (nextPayDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+  ));
+
+  // Current cash balance (exclude credit cards)
+  const allAccounts = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.isActive, true))
+    .all();
+
+  let currentBalance = 0;
+  for (const a of allAccounts) {
+    if (a.type === "credit_card") continue;
+    currentBalance += a.balance;
+  }
+
+  // Subtract fixed bills due before payday
+  const activeRecurring = db
+    .select()
+    .from(recurring)
+    .where(eq(recurring.isActive, true))
+    .all();
+
+  let fixedBills = 0;
+  let expectedIncome = 0;
+  for (const evt of activeRecurring) {
+    if (evt.frequency === "monthly" && evt.monthlyDueDay !== null) {
+      const candidate = getNextDayOfMonth(today, evt.monthlyDueDay);
+      if (candidate <= nextPayDate) {
+        const dateStr = candidate.toISOString().slice(0, 10);
+        if (dateStr >= todayStr) {
+          if (evt.amount > 0) {
+            expectedIncome += Math.abs(evt.amount);
+          } else {
+            fixedBills += Math.abs(evt.amount);
+          }
+        }
+      }
+    }
+  }
+
+  // Subtract debt payments due before payday
+  const activeDebts = db
+    .select()
+    .from(debts)
+    .where(eq(debts.isActive, true))
+    .all();
+
+  for (const debt of activeDebts) {
+    if (debt.monthlyDueDay !== null && debt.monthlyPayment > 0) {
+      const candidate = getNextDayOfMonth(today, debt.monthlyDueDay);
+      if (candidate <= nextPayDate) {
+        const dateStr = candidate.toISOString().slice(0, 10);
+        if (dateStr >= todayStr) {
+          fixedBills += debt.monthlyPayment;
+        }
+      }
+    }
+  }
+
+  const availableBalance = currentBalance - fixedBills + expectedIncome;
+  const allowance = daysToPayday > 0 ? Math.max(0, availableBalance / daysToPayday) : 0;
+
+  // Upsert into daily_budgets
+  const existing = db
+    .select()
+    .from(dailyBudgets)
+    .where(eq(dailyBudgets.date, todayStr))
+    .get();
+
+  if (existing) {
+    db.update(dailyBudgets)
+      .set({ allowance, balance: currentBalance, daysToPayday })
+      .where(eq(dailyBudgets.date, todayStr))
+      .run();
+  } else {
+    db.insert(dailyBudgets)
+      .values({ date: todayStr, allowance, balance: currentBalance, daysToPayday })
+      .run();
+  }
+
+  return { date: todayStr, allowance, balance: currentBalance, daysToPayday };
+}
+
+/**
+ * Get stored daily budgets for a date range.
+ */
+export function getDailyBudgets(
+  dateFrom: string,
+  dateTo: string,
+  db: Db = defaultDb
+): DailyBudgetEntry[] {
+  return db
+    .select()
+    .from(dailyBudgets)
+    .where(and(gte(dailyBudgets.date, dateFrom), lte(dailyBudgets.date, dateTo)))
+    .orderBy(dailyBudgets.date)
+    .all();
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

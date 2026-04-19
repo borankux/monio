@@ -56,7 +56,7 @@ export default function TransactionsPage() {
   useEffect(() => {
     fetch("/api/categories")
       .then((r) => r.json())
-      .then(setCategories)
+      .then((data) => Array.isArray(data) ? setCategories(data) : setCategories([]))
       .catch(() => {});
   }, []);
 

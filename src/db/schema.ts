@@ -87,6 +87,17 @@ export const goals = sqliteTable("goals", {
   createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
 });
 
+export const dailyBudgets = sqliteTable("daily_budgets", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  date: text("date").notNull().unique(),
+  allowance: real("allowance").notNull(),
+  balance: real("balance").notNull(),
+  daysToPayday: integer("days_to_payday").notNull(),
+  createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  index("idx_daily_budgets_date").on(table.date),
+]);
+
 export const rawLogs = sqliteTable("raw_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   rawText: text("raw_text").notNull(),
